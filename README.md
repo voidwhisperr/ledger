@@ -4,6 +4,13 @@
 
 [Українська версія](README.uk.md)
 
+<p>
+  <a href="https://github.com/voidwhisperr/ledger/releases/latest"><b>⬇ Download for Windows</b></a> ·
+  <a href="https://ledger.70-34-243-50.sslip.io/pricing">Pricing</a> ·
+  <a href="https://t.me/ledger_os">Telegram</a> ·
+  <a href="https://discord.gg/eMBXnKA3Pa">Discord</a>
+</p>
+
 ![Ledger overview](docs/demo/en/01-overview.png)
 
 ---
