@@ -563,6 +563,31 @@ body.compact-ui .tab{padding:7px 10px}
 body.compact-ui .tabs{gap:4px}
 
 body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
+
+.tb-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+.tb-kpi{background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:10px 12px}
+.tb-kpi span{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.tb-kpi b{font-size:18px}
+.tb-band{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--brd);border-radius:16px;padding:14px 16px;margin:10px 0 12px}
+.tb-band-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tb-band-head b{font-size:13px}
+.tb-count{font-size:11px;color:var(--mu)}
+.tb-band-actions{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.tb-band-actions .btn{font-size:11px;padding:5px 10px}
+.tb-chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.tb-chip{font-size:11px;padding:5px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--brd);color:var(--tx)}
+.tb-chip.on{border-color:var(--a1);color:#cfe0ff}
+.tb-chip.more{color:var(--mu)}
+.tb-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:8px}
+.tb-gcard{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--brd);border-radius:12px;padding:10px 11px;cursor:pointer;min-height:44px}
+.tb-gcard.on{border-color:var(--a1)}
+.tb-gcard input{accent-color:var(--a1);width:15px;height:15px;flex:0 0 auto}
+.tb-gname{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.tb-gmeta{font-size:10px;color:var(--mu);flex:0 0 auto}
+.tb-addrow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.tb-filters{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:12px 0}
+#tbList{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+@media (max-width:1100px){.tb-kpis{grid-template-columns:repeat(3,1fr)}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
         integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
@@ -1107,7 +1132,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="margin-top:6px">На ПК: запусти <b>launchers\install_taobao_agent.bat</b> з папки Ledger, встав ці два значення, дочекайся Chromium. Потім один раз увійди в Taobao через QR.</div>
       </div>
     </details>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+    <div class="tb-filters">
       <input id="tbQ" placeholder="🔍 Пошук по назві..." oninput="renderTaobao()" style="width:220px">
       <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:5px">
         мін. ціна ¥<input id="tbMinCny" type="number" min="0" step="0.5" value="2"
@@ -1143,14 +1168,22 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div id="tbCartInfo" style="font-size:12px;margin-bottom:10px"></div>
     <div id="tbEnrichInfo" style="font-size:12px;color:var(--mu);margin-bottom:10px"></div>
     <div id="tbSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"></div>
-    <div id="tbGames" style="margin:10px 0 12px">
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:7px">
-        <b style="font-size:12px" data-i18n="tb.gamesTitle">Що сканувати</b>
-        <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)"> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
-        <span id="tbGamesCount" style="font-size:11px;color:var(--mu)"></span>
+    <div id="tbKpis" class="tb-kpis"></div>
+    <div id="tbGames" class="tb-band">
+      <div class="tb-band-head">
+        <b data-i18n="tb.gamesTitle">Що скачувати</b>
+        <span id="tbGamesCount" class="tb-count"></span>
+        <div class="tb-band-actions">
+          <button class="btn" onclick="tbToggleAll(true)">☑ <span data-i18n="tb.selAll">Обрати всі</span></button>
+          <button class="btn" onclick="tbToggleAll(false)">☐ <span data-i18n="tb.selNone">Скинути</span></button>
+          <button class="btn" onclick="tbFocusAdd()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+
+          <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)" checked> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
+        </div>
       </div>
-      <div id="tbGameList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px"></div>
-      <div style="display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;align-items:center">
+      <div id="tbChips" class="tb-chips"></div>
+      <div id="tbGameList" class="tb-wall"></div>
+      <div id="tbAddRow" class="tb-addrow">
         <input id="tbGameName" style="font-size:12px;padding:6px 9px;width:165px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Назва гри">
         <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
         <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddGame()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
@@ -2544,6 +2577,12 @@ I18N.ru['ch.cookieHelp'] = 'Chrome/Edge: F12 → Application → Cookie → funp
 I18N.uk['set.appPass'] = 'ПАРОЛЬ ДОДАТКА';
 I18N.ru['set.appPass'] = 'ПАРОЛЬ ПРИЛОЖЕНИЯ';
 I18N.en['set.appPass'] = 'APP PASSWORD';
+// Taobao v2: додаткові рядки
+const _tbX = {"uk":{"selAll":"Обрати всі","selNone":"Скинути","selNoneHint":"Нічого не обрано — увімкніть гру або «Обрати всі»","more":"ще","min":"хв","online":"онлайн","offline":"офлайн","kpiLots":"Лотів","kpiGames":"Ігор","kpiRate":"Курс ¥/$","kpiUpd":"Оновлено","kpiAgent":"Агент","kpiCart":"Кошик","needGame":"Виберіть хоча б одну гру","gameName":"Назва гри","gameQuery":"Запит Taobao (китайською)","allGames":"Усі ігри","cats":"категорій"},"en":{"selAll":"Select all","selNone":"Clear","selNoneHint":"Nothing selected — enable a game or press 'Select all'","more":"more","min":"min","online":"online","offline":"offline","kpiLots":"Lots","kpiGames":"Games","kpiRate":"Rate ¥/$","kpiUpd":"Updated","kpiAgent":"Agent","kpiCart":"Cart","needGame":"Select at least one game","gameName":"Game name","gameQuery":"Taobao query (Chinese)","allGames":"All games","cats":"categories"},"ru":{"selAll":"Выбрать все","selNone":"Сбросить","selNoneHint":"Ничего не выбрано — включите игру или «Выбрать все»","more":"ещё","min":"мин","online":"онлайн","offline":"офлайн","kpiLots":"Лотов","kpiGames":"Игр","kpiRate":"Курс ¥/$","kpiUpd":"Обновлено","kpiAgent":"Агент","kpiCart":"Корзина","needGame":"Выберите хотя бы одну игру","gameName":"Название игры","gameQuery":"Запрос Taobao (по-китайски)","allGames":"Все игры","cats":"категорий"}};
+Object.keys(_tbX).forEach(function(l){ Object.keys(_tbX[l]).forEach(function(k){ I18N[l]['tb.'+k] = _tbX[l][k]; }); });
+I18N.uk['tb.gamesTitle']='Що скачувати';
+I18N.en['tb.gamesTitle']='What to download';
+I18N.ru['tb.gamesTitle']='Что скачивать';
 // ═══ task-14 i18n: Channels / Analytics / Settings backup / Ledger+ team ═══
 Object.assign(I18N.uk, {
   'ed.category':'КАТЕГОРІЯ','ed.noCat':'Без категорії','ed.combined':'Разом з P&L',
@@ -7068,6 +7107,7 @@ async function tbSaveMin(){
 }
 
 async function tbRequest(){
+  if(!tbSelectedGames().length){ toast('⚠ ' + t('tb.needGame'), false); return; }
   if(!confirm(t('tb.collectConfirm'))) return;
   try{
     let d = await fetch('/api/taobao/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({games:tbSelectedGames()})}).then(r=>r.json());
@@ -7084,26 +7124,82 @@ async function tbRequest(){
 
 let tbGamesAll=[], tbSel=[];
 try{ tbSel=JSON.parse(localStorage.getItem('tbSel')||'[]'); }catch(e){ tbSel=[]; }
-function tbSelectedGames(){ if(!tbGamesAll.length) return []; if(!tbSel.length) return tbGamesAll.map(x=>x.name); return tbGamesAll.filter(x=>tbSel.indexOf(x.name)>=0).map(x=>x.name); }
+function tbSelectedGames(){
+  if(!tbGamesAll.length) return [];
+  if(tbSel.length && tbSel[0]==='__none__') return [];
+  if(!tbSel.length) return tbGamesAll.map(function(x){ return x.name; });
+  return tbGamesAll.filter(function(x){ return tbSel.indexOf(x.name)>=0; }).map(function(x){ return x.name; });
+}
 function tbSaveSel(){ try{ localStorage.setItem('tbSel', JSON.stringify(tbSel)); }catch(e){} }
 function tbRenderGames(games){
   tbGamesAll = games || [];
   const box=g('tbGameList'); if(!box) return;
-  tbSel = tbSel.filter(function(n){ return tbGamesAll.some(function(x){ return x.name===n; }); });
-  const esc=function(t){ return String(t).replace(/'/g,'&#39;'); };
+  const none = tbSel.length && tbSel[0]==='__none__';
+  tbSel = tbSel.filter(function(n){ return n==='__none__' || tbGamesAll.some(function(x){ return x.name===n; }); });
+  const escA=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
   box.innerHTML = tbGamesAll.map(function(x){
-    const on = !tbSel.length || tbSel.indexOf(x.name)>=0;
-    const custom = x.custom ? '<span style="margin-left:auto;font-size:9px;color:var(--gr)">'+t('tb.gameCustom')+'</span><span style="cursor:pointer;color:var(--mu)" onclick="tbRemoveGame(\''+esc(x.name)+'\')">✕</span>' : '';
-    return '<label style="display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--tx);background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:5px 8px">'
-      + '<input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+esc(x.name)+'\',this.checked)">'
-      + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+x.name+'</span>' + custom + '</label>';
+    const on = none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0);
+    const cats = (x.queries||[]).length;
+    const custom = x.custom
+      ? '<span class="tb-gmeta" style="color:var(--gr)">'+t('tb.gameCustom')+'</span><span class="tb-gmeta" style="cursor:pointer" data-tbrm="'+escA(x.name)+'">✕</span>'
+      : '<span class="tb-gmeta">'+cats+' '+t('tb.cats')+'</span>';
+    return '<label class="tb-gcard'+(on?' on':'')+'">'
+      + '<input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+escA(x.name)+'\',this.checked)">'
+      + '<span class="tb-gname">'+escA(x.name)+'</span>' + custom + '</label>';
   }).join('');
-  const active = tbGamesAll.filter(function(x){ return !tbSel.length || tbSel.indexOf(x.name)>=0; });
-  const cnt = g('tbGamesCount'); if(cnt) cnt.textContent = active.length+' / '+tbGamesAll.length+' · '+active.reduce(function(a,x){ return a+(x.queries||[]).length; },0)+' '+t('tb.cats');
-  const all = g('tbAllGames'); if(all) all.checked = !tbSel.length;
+  box.querySelectorAll('[data-tbrm]').forEach(function(el){
+    el.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); tbRemoveGame(el.getAttribute('data-tbrm')); });
+  });
+  const active = tbGamesAll.filter(function(x){ return none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0); });
+  const cnt = g('tbGamesCount');
+  if(cnt) cnt.textContent = active.length+' / '+tbGamesAll.length+' · '+active.reduce(function(a,x){ return a+(x.queries||[]).length; },0)+' '+t('tb.cats');
+  const all = g('tbAllGames'); if(all) all.checked = !none && !tbSel.length;
+  tbRenderChips();
 }
-function tbPick(name,on){ if(on){ if(tbSel.indexOf(name)<0) tbSel.push(name); } else { tbSel=tbSel.filter(function(n){ return n!==name; }); } if(tbSel.length===tbGamesAll.length) tbSel=[]; tbSaveSel(); tbRenderGames(tbGamesAll); }
-function tbToggleAll(on){ tbSel=[]; tbSaveSel(); tbRenderGames(tbGamesAll); }
+function tbRenderChips(){
+  const box = g('tbChips'); if(!box) return;
+  const none = tbSel.length && tbSel[0]==='__none__';
+  const sel = tbGamesAll.filter(function(x){ return none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0); });
+  if(!sel.length){ box.innerHTML = '<span class="tb-chip">'+t('tb.selNoneHint')+'</span>'; return; }
+  const head = sel.slice(0, 8).map(function(x){ return '<span class="tb-chip on">'+esc(x.name)+' ×</span>'; }).join('');
+  const more = sel.length > 8 ? '<span class="tb-chip more">+'+(sel.length-8)+' '+t('tb.more')+'</span>' : '';
+  box.innerHTML = head + more + '<span class="tb-chip" style="border-style:dashed;cursor:pointer" onclick="tbFocusAdd()">＋ '+t('tb.gameAdd')+'</span>';
+}
+function tbRenderKpis(d){
+  const box = g('tbKpis'); if(!box) return;
+  const cart = (d && d.cart) || {};
+  const rate = d && d.rate ? '¥'+Number(d.rate).toFixed(4) : '—';
+  const up = d && d.ts ? Math.max(0, Math.round((Date.now()/1000 - d.ts)/60))+' '+t('tb.min') : '—';
+  const online = d && d.agent_online
+    ? '<b style="color:var(--gr)">'+t('tb.online')+'</b>'
+    : '<b style="color:var(--rd)">'+t('tb.offline')+'</b>';
+  box.innerHTML =
+      '<div class="tb-kpi"><span>'+t('tb.kpiLots')+'</span><b>'+(tbItems.length||0)+'</b></div>'
+    + '<div class="tb-kpi"><span>'+t('tb.kpiGames')+'</span><b>'+tbGamesAll.length+'</b></div>'
+    + '<div class="tb-kpi"><span>'+t('tb.kpiRate')+'</span><b>'+rate+'</b></div>'
+    + '<div class="tb-kpi"><span>'+t('tb.kpiUpd')+'</span><b>'+up+'</b></div>'
+    + '<div class="tb-kpi"><span>'+t('tb.kpiAgent')+'</span>'+online+'</div>'
+    + '<div class="tb-kpi"><span>'+t('tb.kpiCart')+'</span><b style="color:var(--gr)">'+(cart.count||0)+'</b></div>';
+}
+function tbFocusAdd(){
+  const row = g('tbAddRow'); if(!row) return;
+  row.style.display = 'flex';
+  const n = g('tbGameName'); if(n) n.focus();
+}
+function tbPick(name,on){
+  if(tbSel.length && tbSel[0]==='__none__'){
+    if(on){ tbSel = [name]; } else { tbSaveSel(); tbRenderGames(tbGamesAll); return; }
+  } else if(on){
+    if(tbSel.indexOf(name)<0) tbSel.push(name);
+  } else {
+    if(!tbSel.length) tbSel = tbGamesAll.map(function(x){ return x.name; });
+    tbSel = tbSel.filter(function(n){ return n!==name; });
+    if(!tbSel.length) tbSel = ['__none__'];
+  }
+  if(tbSel.length===tbGamesAll.length) tbSel=[];
+  tbSaveSel(); tbRenderGames(tbGamesAll);
+}
+function tbToggleAll(on){ tbSel = on ? [] : ['__none__']; tbSaveSel(); tbRenderGames(tbGamesAll); }
 async function tbAddGame(){
   const n=g('tbGameName'), q=g('tbGameQuery'); if(!n||!q) return;
   const name=n.value.trim(), query=q.value.trim();
@@ -7126,6 +7222,7 @@ async function loadTaobao(statusOnly){
     const d = await fetch('/api/taobao').then(r => r.json());
     tbItems = d.items || [];
     try{ tbRenderGames(d.games || []); }catch(e){}
+    try{ tbRenderKpis(d); }catch(e){}
     const ci = g('tbCartInfo');
     if(ci){
       const c = d.cart || {};
