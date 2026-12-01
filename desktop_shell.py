@@ -16,7 +16,10 @@ APP_NAME = "Ledger"
 
 def _http_json(url, auth=None, timeout=5):
     req = urllib.request.Request(url, headers={"User-Agent": "LedgerDesktop/1"})
-    if auth:
+    if isinstance(auth, dict):
+        for _k, _v in auth.items():
+            req.add_header(str(_k), str(_v))
+    elif auth:
         import base64
         req.add_header("Authorization", "Basic " + base64.b64encode(
             (str(auth[0]) + ":" + str(auth[1])).encode("utf-8")).decode("ascii"))

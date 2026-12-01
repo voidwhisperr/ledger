@@ -22,6 +22,12 @@ Allowed payloads (the payload bytes are signed exactly as received):
 Environment:
     LEDGER_LICENSE_PRIVATE_FILE  key file (default /etc/ledger-signer/private.b64)
     LEDGER_SIGNER_SOCKET         socket path (default /run/ledger-signer/signer.sock)
+    LEDGER_SIGNER_ALLOWED_UIDS   extra client uids (comma separated, Linux only);
+                                 the service uid is always allowed
+
+Hardening: the socket is created with umask 0o077 and chmod'ed before listen
+(no world-writable window), Linux peers are checked against SO_PEERCRED, and
+at most MAX_CONCURRENT_CONNECTIONS connections are served at once.
 
 Run with --check to validate the key (mode 600) and socket path, then exit.
 The private key is never logged or included in responses.
@@ -55,6 +61,7 @@ DEFAULT_SOCKET = '/run/ledger-signer/signer.sock'
 MAX_PAYLOAD = 4096
 MAX_LINE = MAX_PAYLOAD * 3 + 1024
 CONNECTION_TIMEOUT = 30.0
+MAX_CONCURRENT_CONNECTIONS = 8
 SOCKET_MODE = 0o660
 KEY_MODE_FORBIDDEN = 0o077
 EPOCH = datetime.date(2020, 1, 1)   # same epoch as license.py
@@ -118,12 +125,30 @@ def public_key_b64(key):
     return base64.b64encode(raw).decode('ascii')
 
 
-def _validate_binary(raw):
-    version, plan_id, expiry, features = struct.unpack('>BBHI', raw[:8])
-    if version not in (1, 2):
+def _unpack_payload(raw):
+    '''Strict header decode: the version byte fixes the exact payload length.
+
+    v1 is 12 bytes, v2 is 20 bytes; a short payload or one carrying a trailing
+    tail is refused so the signed bytes are never ambiguous.  Mirrors
+    license.unpack_payload(), which is deliberately stricter here.
+    '''
+    if len(raw) < 8:
+        raise SignerError('license payload is too short')
+    version = raw[0]
+    if version == 1:
+        expected = 12
+    elif version == 2:
+        expected = 20
+    else:
         raise SignerError('unsupported license payload version')
-    if (version == 1 and len(raw) != 12) or (version == 2 and len(raw) != 20):
-        raise SignerError('bad license payload length for version ' + str(version))
+    if len(raw) != expected:
+        raise SignerError('bad license payload length for version ' + str(version)
+                          + ': expected ' + str(expected) + ' bytes, got ' + str(len(raw)))
+    return struct.unpack('>BBHI', raw[:8])
+
+
+def _validate_binary(raw):
+    version, plan_id, expiry, features = _unpack_payload(raw)
     if plan_id not in PLAN_IDS:
         raise SignerError('unknown license plan id in payload')
     if features & ~FEATURE_BITS:
@@ -178,7 +203,9 @@ def validate_payload(raw):
         raise SignerError('payload too long (limit ' + str(MAX_PAYLOAD) + ' bytes)')
     if raw.lstrip()[:1] in (b'{', b'['):
         _validate_claim(raw)
-    elif len(raw) in (12, 20):
+    elif raw[:1] in (b'\x01', b'\x02') or len(raw) in (12, 20):
+        # A v1/v2 header is always parsed as a binary payload so a wrong
+        # length is reported as such instead of falling through to JSON.
         _validate_binary(raw)
     else:
         _validate_claim(raw)
@@ -257,6 +284,53 @@ def serve_connection(connection, key):
             pass
 
 
+def _allowed_peer_uids():
+    '''Return the uids allowed to use the socket: ours plus configured extras.'''
+    allowed = set()
+    for name in ('geteuid', 'getuid'):
+        getter = getattr(os, name, None)
+        if getter is None:
+            continue
+        try:
+            allowed.add(int(getter()))
+        except OSError:
+            continue
+    raw = (os.environ.get('LEDGER_SIGNER_ALLOWED_UIDS') or '').strip()
+    for part in raw.split(','):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            value = int(part, 10)
+        except ValueError:
+            raise SignerError('LEDGER_SIGNER_ALLOWED_UIDS must be comma separated uids, got '
+                              + repr(part)) from None
+        if value < 0:
+            raise SignerError('LEDGER_SIGNER_ALLOWED_UIDS entries must be non-negative')
+        allowed.add(value)
+    return allowed
+
+
+def _peer_allowed(connection, allowed_uids):
+    '''Check the connecting uid with SO_PEERCRED (Linux).
+
+    Returns (allowed, uid).  On platforms without SO_PEERCRED the uid is
+    unknown and the socket mode is the only gate, so the peer is allowed.
+    If the platform does expose SO_PEERCRED but the call fails, the peer is
+    refused rather than trusted.
+    '''
+    option = getattr(socket, 'SO_PEERCRED', None)
+    if os.name != 'posix' or option is None:
+        return True, None
+    size = struct.calcsize('3i')
+    try:
+        data = connection.getsockopt(socket.SOL_SOCKET, option, size)
+        _pid, uid, _gid = struct.unpack('3i', data)
+    except (OSError, struct.error):
+        return False, None
+    return uid in allowed_uids, uid
+
+
 def _prepare_socket(path):
     encoded = os.fsencode(path)
     if len(encoded) >= 108:
@@ -289,6 +363,7 @@ def run_server(key=None, path=None, stop_event=None):
         key = load_private_key()
     path = path or socket_path()
     stop_event = stop_event or threading.Event()
+    allowed_uids = _allowed_peer_uids()
     parent = _prepare_socket(path)
     _grp_name = os.environ.get('LEDGER_SIGNER_GROUP', '').strip()
     if _grp_name:
@@ -303,11 +378,19 @@ def run_server(key=None, path=None, stop_event=None):
         _log('warning: socket directory is world-writable: ' + parent)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        server.bind(path)
+        # bind() creates the inode with the process umask; tighten it so the
+        # socket is never world-accessible, even for the instant before chmod.
+        old_umask = os.umask(0o077) if os.name == 'posix' else None
         try:
-            os.chmod(path, SOCKET_MODE)
-        except OSError:
-            pass
+            server.bind(path)
+        finally:
+            if old_umask is not None:
+                os.umask(old_umask)
+        if os.name == 'posix':
+            try:
+                os.chmod(path, SOCKET_MODE)
+            except OSError as exc:
+                _log('warning: cannot set socket mode: ' + str(exc))
         _grp = os.environ.get('LEDGER_SIGNER_GROUP', '').strip()
         if _grp:
             try:
@@ -317,6 +400,14 @@ def run_server(key=None, path=None, stop_event=None):
                 _log('warning: cannot set socket group %r: %s' % (_grp, _exc))
         server.listen(16)
         server.settimeout(1.0)
+        slots = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
+
+        def _serve_one(connection):
+            try:
+                serve_connection(connection, key)
+            finally:
+                slots.release()
+
         _log('listening on ' + path)
         while not stop_event.is_set():
             try:
@@ -327,8 +418,35 @@ def run_server(key=None, path=None, stop_event=None):
                 if stop_event.is_set():
                     break
                 raise
-            worker = threading.Thread(target=serve_connection, args=(connection, key), daemon=True)
-            worker.start()
+            allowed, peer_uid = _peer_allowed(connection, allowed_uids)
+            if not allowed:
+                _log('refusing connection from uid ' + str(peer_uid) + ': not allowed')
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+                continue
+            if not slots.acquire(blocking=False):
+                _log('refusing connection: ' + str(MAX_CONCURRENT_CONNECTIONS)
+                     + ' connections already active')
+                try:
+                    _send_response(connection, {'error': 'server busy'})
+                except OSError:
+                    pass
+                try:
+                    connection.close()
+                except OSError:
+                    pass
+                continue
+            worker = threading.Thread(target=_serve_one, args=(connection,), daemon=True)
+            try:
+                worker.start()
+            except RuntimeError:
+                slots.release()
+                try:
+                    connection.close()
+                except OSError:
+                    pass
     finally:
         try:
             server.close()
@@ -383,6 +501,11 @@ def check_config():
         if os.path.isdir(parent) and os.name == 'posix' and (os.stat(parent).st_mode & 0o002):
             result['warning'] = 'socket directory is world-writable'
     except (SignerError, OSError) as exc:
+        result['ok'] = False
+        result.setdefault('error', str(exc))
+    try:
+        result['allowed_uids'] = sorted(_allowed_peer_uids())
+    except SignerError as exc:
         result['ok'] = False
         result.setdefault('error', str(exc))
     if not hasattr(socket, 'AF_UNIX'):

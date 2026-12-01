@@ -135,7 +135,7 @@ class DesktopApi:
     def hide_widget(self):
         try:
             if WIDGET is not None:
-                WIDGET.hide(); _WIDGET_SHOWN['on'] = False; _WIDGET_SHOWN['on'] = False
+                WIDGET.hide(); _WIDGET_SHOWN['on'] = False
         except Exception:
             pass
         return True
@@ -256,7 +256,18 @@ def main():
 
     prefs = load_prefs()
     api = DesktopApi()
-    api.url = url
+    _api_base, _api_auth = url, None
+    try:
+        from urllib.parse import urlsplit as _us, parse_qs as _pq
+        _sp = _us(url)
+        _tok = (_pq(_sp.query).get("t") or [""])[0]
+        if _tok and "__ledger_proxy__" in (_sp.path or ""):
+            _api_base = "http://%s" % _sp.netloc
+            _api_auth = {"Cookie": "gt_proxy=" + _tok}
+    except Exception:
+        pass
+    api.url = _api_base
+    api.auth = _api_auth
     start_hidden = ("--tray" in sys.argv) and bool(prefs.get("close_to_tray", True))
 
     def _menu_nav(tab):
@@ -356,7 +367,6 @@ def main():
             pystray.MenuItem("Канали", lambda i=None, x=None: nav("channels")),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Міні-віджет", lambda i=None, x=None: _toggle_widget()),
-            pystray.MenuItem("Міні-віджет", lambda i=None, x=None: _toggle_widget()),
             pystray.MenuItem("Запускати з Windows", toggle_autostart,
                              checked=lambda item: shell.autostart_enabled()),
             pystray.MenuItem("Перевірити оновлення", update_check),
@@ -364,7 +374,7 @@ def main():
             pystray.MenuItem("Вихід", quit_app)))
         tray.run_detached()
         threading.Thread(target=shell.badge_loop,
-                         args=(url, title, window, lambda: tray, None),
+                         args=(api.url, title, window, lambda: tray, None),
                          daemon=True, name="ledger-badge").start()
         shell.register_hotkeys(show_window, lambda: nav("tracker"))
         threading.Thread(target=shell.watch_links, args=(APP_DIR / ".ledger.link", nav), daemon=True, name="ledger-deeplink").start()

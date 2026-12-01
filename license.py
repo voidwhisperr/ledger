@@ -56,8 +56,19 @@ def pack_payload_bound(plan, days, features, instance_id, nonce=None):
 
 
 def unpack_payload(raw):
-    if len(raw) not in (12, 20):
+    """Строга перевірка: v1 = рівно 12 байт, v2 = рівно 20 байт (без хвостів)."""
+    if not isinstance(raw, (bytes, bytearray)):
+        raise ValueError('bad payload type')
+    raw = bytes(raw)
+    if not raw:
         raise ValueError('bad payload length')
+    _ver = raw[0]
+    if _ver == 1 and len(raw) != 12:
+        raise ValueError('bad payload length for v1')
+    if _ver == 2 and len(raw) != 20:
+        raise ValueError('bad payload length for v2')
+    if _ver not in (1, 2):
+        raise ValueError('bad payload version')
     ver, pid, exp, mask = struct.unpack('>BBHI', raw[:8])
     if ver not in (1, 2) or pid not in PLANS:
         raise ValueError('bad payload')

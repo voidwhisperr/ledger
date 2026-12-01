@@ -788,7 +788,22 @@ def _totp_verify(code):
     secret = _totp_secret()
     if not (_totp_enabled() and secret):
         return True
-    return _totp_verify_secret(secret, code)
+    code = re.sub(r"\D", "", str(code or ""))[-6:]
+    if len(code) != 6:
+        return False
+    step = int(time.time() // 30)
+    try:
+        used = int((_read_json(SECRETS_FILE, {}) or {}).get("totp_last_step") or 0)
+    except Exception:
+        used = 0
+    for off in (-1, 0, 1):
+        st = step + off
+        if hmac.compare_digest(code, _totp_code(secret, st * 30)):
+            if st <= used:
+                return False          # код уже використано — replay
+            _save_secrets({"totp_last_step": st})
+            return True
+    return False
 
 
 def _device_version():
@@ -1585,12 +1600,13 @@ def _bot_stats():
             if profit_key:
                 prof += float(r.get(profit_key) or 0)
             else:
+                exp = float(r.get("expenses") or 0)
                 after = r.get("afterFee")
                 if after not in (None, ""):
-                    prof += float(after)
+                    prof += float(after) - exp
                 else:
-                    sell = float(r.get("sell") or 0)
-                    prof += sell * (1 - _fee_pct_of(r)) - float(r.get("buy") or 0)
+                    prof += (float(r.get("sell") or 0) * (1 - _fee_pct_of(r))
+                             - float(r.get("buy") or 0) - exp)
         return n, sell, prof
     def block(label, pred):
         rows_pl = [r for r in pl if pred(str(r.get("date") or ""))]
@@ -3133,11 +3149,14 @@ def _digest_send():
     top = (an.get("games") or [{}])[0]
     sales = len(pl_t) + len(ed_t)
     revenue = sum(float(r.get("sell") or 0) for r in pl_t) + sum(float(r.get("price") or 0) for r in ed_t)
-    profit = sum(float(r.get("profit") or 0) for r in pl_t) + sum(float(r.get("profit") or 0) for r in ed_t)
+    profit = sum((float(r.get("afterFee") or 0) if r.get("afterFee") not in (None, "")
+                  else float(r.get("sell") or 0) * (1 - _fee_pct_of(r)) - float(r.get("buy") or 0))
+                 - float(r.get("expenses") or 0) for r in pl_t) \
+             + sum(float(r.get("profit") or 0) for r in ed_t)
     lines = ["📊 <b>Дайджест за %s</b>" % today,
              "Продажів: <b>%d</b> · виторг <b>$%.2f</b> · прибуток <b>$%.2f</b>" % (sales, revenue, profit),
              "Taobao: %d лотів · постачальники: %d products" % (len(_taobao.get("items") or []), len(_supplier_cache)),
-             "Топ-гра: <b>%s</b> ($%.2f прибутку)" % (top.get("game", "—"), float(top.get("profit") or 0)),
+             "Топ-гра: <b>%s</b> ($%.2f прибутку)" % (_html_mod.escape(str(top.get("game") or "—")), float(top.get("profit") or 0)),
              "Кредити ScraperAPI: %s/%s" % (_scraper_state.get("used", 0), _scraper_state.get("limit", 30))]
     try:
         _tg_send("\n".join(lines))
@@ -3240,7 +3259,7 @@ def _price_target_tick():
         lines.append("• %s — <b>$%.2f</b> · %s" %
                      (_html_mod.escape(title[:70]), price, _html_mod.escape(str(src)[:30])))
     try:
-        if not _tg_send("\n".join(lines)):
+        if not (_tg_send("\n".join(lines)) or {}).get("ok"):
             return 0
     except Exception as e:
         print(f"  ⚠ target: {e}", flush=True)
@@ -3279,9 +3298,9 @@ def _deadstock_tick():
              "Позицій 30+ днів: <b>%d</b> · заморожено <b>$%.2f</b>" % (len(rows), total),
              "60+ днів: <b>%d</b> · 90+ днів: <b>%d</b>" % (over60, over90)]
     for r in rows[:8]:
-        lines.append("• %s — $%.2f · %d дн." % (r["title"] or "—", r["cost"], r["age"]))
+        lines.append("• %s — $%.2f · %d дн." % (_html_mod.escape(str(r["title"] or "—")[:70]), r["cost"], r["age"]))
     try:
-        if not _tg_send("\n".join(lines)):
+        if not (_tg_send("\n".join(lines)) or {}).get("ok"):
             return False
     except Exception as e:
         print(f"  ⚠ deadstock: {e}", flush=True)
@@ -5628,7 +5647,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _is_https(self):
         if _SCHEME == "https":
             return True
-        return (self.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+        try:
+            peer = self.client_address[0] if self.client_address else ""
+        except Exception:
+            peer = ""
+        if peer in ("127.0.0.1", "::1") and os.environ.get("GT_TRUST_PROXY", "1") == "1":
+            return (self.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+        return False
 
     def _csrf_token_ok(self, token):
         """Чи підписаний токен поточним ключем (пароль/секрет процесу)."""
@@ -6055,8 +6080,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return True          # вже входили з цього пристрою
         # Режим «за Cloudflare Access»: пароль не питаємо, але (за бажанням)
         # вимагаємо заголовок, який Cloudflare додає лише після входу в Access.
-        if AUTH_MODE == "off":
-            if REQUIRE_ACCESS:
+        if AUTH_MODE in ("off", "cloudflare"):
+            if REQUIRE_ACCESS or AUTH_MODE == "cloudflare":
                 email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
                 if not email:
                     self._send(403, "text/plain",
@@ -6702,15 +6727,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                 "vault_available": _vault_available(),
                 "rate_ts": ts,
                 "rate_source": src,
-                "cloud_dir": st.get("cloud_dir") or "",
-                "cloud_effective": cloud,
-                "cloud_exists": bool(cloud) and os.path.isdir(cloud),
+                "cloud_dir": (st.get("cloud_dir") or "") if _is_owner else "",
+                "cloud_effective": cloud if _is_owner else "",
+                "cloud_exists": bool(cloud) and os.path.isdir(cloud) if _is_owner else False,
                 "auth": {"mode": AUTH_MODE, "access_required": REQUIRE_ACCESS,
                          "bind": BIND},
                 "https": {
                     "enabled": bool(st.get("https_enabled")),
-                    "cert": st.get("https_cert", ""),
-                    "key": st.get("https_key", ""),
+                    "cert": st.get("https_cert", "") if _is_owner else "",
+                    "key": st.get("https_key", "") if _is_owner else "",
                     "active": bool(_https_opts()),
                 },
                 "tg": {
@@ -7043,8 +7068,9 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                         _audit("auth.logout", revoke_all=True)
                     except Exception as _le:
                         print(f"  ⚠ logout revoke: {_le}", flush=True)
-                self._json({"ok": True}, extra={"Set-Cookie":
-                           "gt_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
+                self._json({"ok": True}, extra={"Set-Cookie": [
+                    "gt_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                    "gt_member=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"]})
                 return
             if self._rate_limited():
                 self._json({"ok": False, "error_code": "too_many_attempts",
@@ -7338,6 +7364,9 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             self._json({"ok": True, "files": files[-10:], "cloud": res.get("cloud")})
             return
         if self.path == "/api/logout/all":
+            if self._role() != "owner":
+                self._json({"ok": False, "error": "лише власник може скинути всі сесії"}, code=403)
+                return
             _revoke_sessions()
             _audit("auth.logout_all")
             self._json({"ok": True}, extra={"Set-Cookie":
@@ -7492,7 +7521,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                 _rows = [dict(k=v, key_id=k) for k, v in _d["keys"].items()]
                 _rows.sort(key=lambda x: x.get("activated_at") or 0, reverse=True)
                 self._json({"ok": True, "count": len(_rows), "keys": _rows,
-                            "admin_token_hint": _license_admin_token()[:8] + "…"})
+                            "admin_token_hint": ""})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)[:200]}, code=500)
             return
@@ -7566,6 +7595,10 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             return
         if self.path == "/api/settings/save":
             try:
+                _SENSITIVE = ("cloud_dir", "https_cert", "https_key", "data_dir", "backup_dir", "license_private")
+                if self._role() != "owner" and any(k in body for k in _SENSITIVE):
+                    self._json({"ok": False, "error": "лише власник може змінювати шляхи/сертифікати"}, code=403)
+                    return
                 usd = body.get("usd_uah")
                 cloud_dir = body.get("cloud_dir")
                 with _WRITE_LOCK:
@@ -8451,6 +8484,11 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                 "error": "дані змінилися на іншому пристрої — перезавантажте"},
                                code=409)
                     return
+                _old_pl = _read_json(PL_FILE, []) or []
+                if (self._role() != "owner" and isinstance(_old_pl, list) and len(_old_pl) >= 10
+                        and len(data) < max(1, len(_old_pl) // 2)):
+                    self._json({"ok": False, "error": "масове видалення угод — лише власник"}, code=403)
+                    return
                 _snapshot_before_save(PL_FILE, "gt_pl")
                 _atomic_dump(PL_FILE, data)
                 _audit("deals.save", count=len(data))
@@ -8480,6 +8518,11 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                     self._json({"ok": False, "stale": True,
                                 "error": "дані змінилися на іншому пристрої — перезавантажте"},
                                code=409)
+                    return
+                _old_ed = _read_json(ED_FILE, []) or []
+                if (self._role() != "owner" and isinstance(_old_ed, list) and len(_old_ed) >= 10
+                        and len(data) < max(1, len(_old_ed) // 2)):
+                    self._json({"ok": False, "error": "масове видалення продажів — лише власник"}, code=403)
                     return
                 _snapshot_before_save(ED_FILE, "gt_eldorado")
                 _atomic_dump(ED_FILE, data)
