@@ -5700,7 +5700,7 @@ function exportCSV(){
     const profit=(p.afterFee!=null?p.afterFee:((p.sell||0)*(1-_fp)-(p.buy||0)))-exp;
     rows.push([p.date||'',p.title||'',p.srcName||p.src,(p.buy||0).toFixed(2),(p.sell||0).toFixed(2),fee.toFixed(2),exp.toFixed(2),profit.toFixed(2)]);
   });
-  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const csv=rows.map(r=>r.map(c=>{let v=String(c==null?'':c);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}).join(',')).join('\n');
   const a=document.createElement('a');
   a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
   a.download='pl_tracker_'+todayLocal()+'.csv';
@@ -6239,7 +6239,7 @@ function exportEdCsv(){
     rows.push([s.date||'', s.title||'', (s.price||0).toFixed(2), (s.buy||0).toFixed(2),
       (s.fee||0).toFixed(2), (s.profit||0).toFixed(2), s.orderId||'']);
   });
-  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const csv=rows.map(r=>r.map(c=>{let v=String(c==null?'':c);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}).join(',')).join('\n');
   const a=document.createElement('a');
   a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
   a.download='eldorado_'+todayLocal()+'.csv';

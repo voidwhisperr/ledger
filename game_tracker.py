@@ -2888,8 +2888,9 @@ def _https_gen():
         os.makedirs(cert_dir, exist_ok=True)
         subprocess.run(
             [exe, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", key, "-out", cert, "-days", "825",
-             "-subj", "/CN=localhost"],
+             "-keyout", key, "-out", cert, "-days", "397",
+             "-subj", "/CN=localhost",
+             "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
             check=True, capture_output=True, timeout=60)
         return {"ok": True, "cert": cert, "key": key}
     except Exception as e:
@@ -3178,6 +3179,8 @@ def _probe_direct():
         return False
     for key, src in SUPPLIERS.items():
         try:
+            if not _url_public_ok(src["base"] + "/products.json?limit=1&page=1"):
+                continue
             req = urllib.request.Request(
                 src["base"] + "/products.json?limit=1&page=1",
                 headers={"User-Agent": UA, "Accept": "application/json"})
@@ -5224,6 +5227,8 @@ _BLOCKED_NETS_V4 = (
     ipaddress.ip_network("240.0.0.0/4"),
 )
 _BLOCKED_NETS_V6 = (
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("2002::/16"),
     ipaddress.ip_network("::/128"),
     ipaddress.ip_network("::1/128"),
     ipaddress.ip_network("fc00::/7"),
@@ -7502,7 +7507,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             return
         if self.path in ("/api/license/admin/list", "/api/license/admin/revoke"):
             try:
-                if (self.headers.get("X-Admin-Token") or "").strip() != _license_admin_token():
+                if not hmac.compare_digest((self.headers.get("X-Admin-Token") or "").strip(),
+                                           _license_admin_token()):
                     self._json({"ok": False, "error": "admin token required"}, code=401)
                     return
                 _d = _lic_registry()
@@ -7715,7 +7721,22 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                         st["rate_ts"] = time.time() if r else 0
                         st["rate_source"] = "manual" if r else "none"
                     if "cloud_dir" in body:
-                        st["cloud_dir"] = str(cloud_dir or "").strip()[:500]
+                        _cd = str(cloud_dir or "").strip()[:500]
+                        if _cd:
+                            _bad = False
+                            if ".." in _cd or not os.path.isabs(_cd):
+                                _bad = True
+                            else:
+                                _norm = os.path.normpath(_cd)
+                                for _pfx in ("/etc", "/root", "/usr", "/bin", "/sbin", "/boot",
+                                             "/dev", "/proc", "/sys", "/lib", "/var/run"):
+                                    if _norm == _pfx or _norm.startswith(_pfx + "/"):
+                                        _bad = True
+                                        break
+                            if _bad:
+                                self._json({"ok": False, "error": "неприпустимий cloud_dir"}, code=400)
+                                return
+                        st["cloud_dir"] = _cd
                     _atomic_dump(SETTINGS_FILE, st)
                     if globals().pop("_vault_changed", False):
                         try:
@@ -8807,6 +8828,9 @@ def _client_health(url):
     try:
         import urllib.request
         base = str(url or "").rstrip("/")
+        _h = (urllib.parse.urlsplit(base).hostname or "").lower()
+        if _h not in ("127.0.0.1", "localhost", "::1"):
+            return False, "non-local host refused"
         with urllib.request.urlopen(base + "/api/health", timeout=8) as resp:
             d = json.loads(resp.read().decode("utf-8", "replace"))
         return bool(d.get("ok")), str(d.get("version") or "")
@@ -9422,11 +9446,14 @@ def _team_member_from_cookie(handler):
     d = _team_load()
     m = next((x for x in d["members"] if x.get("id") == mid and x.get("active")), None)
     if m:
-        m["last_seen"] = int(time.time())
-        try:
-            _team_save(d)
-        except Exception:
-            pass
+        _now = int(time.time())
+        _prev = int(m.get("last_seen") or 0)
+        if _now - _prev >= 300:          # не пишемо файл на кожен запит
+            m["last_seen"] = _now
+            try:
+                _team_save(d)
+            except Exception:
+                pass
     return m
 
 
@@ -9597,6 +9624,24 @@ def _tg_stars_fulfilled(msg):
         parts = payload.split(":")
         if len(parts) < 3 or parts[0] != "ledger":
             return
+        _cur = str(sp.get("currency") or "")
+        _amount = int(sp.get("total_amount") or 0)
+        _charge = str(sp.get("telegram_payment_charge_id") or "")
+        if _cur != "XTR" or not _charge:
+            print("  ⚠ Stars: wrong currency or missing charge_id", flush=True)
+            return
+        _plan_key = "team" if parts[1] == "team" else "solo"
+        _expected = _stars_price(_plan_key)
+        if _amount != _expected:
+            print("  ⚠ Stars: amount %s != expected %s" % (_amount, _expected), flush=True)
+            return
+        try:
+            for _p in (_read_json(PAYMENTS_FILE, []) or []):
+                if isinstance(_p, dict) and str(_p.get("charge_id") or "") == _charge:
+                    print("  ⚠ Stars: duplicate charge ignored", flush=True)
+                    return
+        except Exception:
+            pass
         plan = "team" if parts[1] == "team" else "plus"
         days = int(parts[2]) if str(parts[2]).isdigit() else 30
         key = _license_make_claim(plan, days)
