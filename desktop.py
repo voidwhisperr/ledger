@@ -403,9 +403,10 @@ def main():
             except Exception:
                 pass
     try:
-        _win_icon = APP_DIR / "assets" / "ledger.ico"
+        _win_name = "ledger-plus.ico" if is_plus else "ledger.ico"
+        _win_icon = APP_DIR / "assets" / _win_name
         if not _win_icon.exists():
-            _win_icon = pathlib.Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / "ledger.ico"
+            _win_icon = pathlib.Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / _win_name
         webview.start(_after_start, debug=False, private_mode=False, icon=str(_win_icon))
     finally:
         try:
