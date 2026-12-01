@@ -619,7 +619,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   #tbList thead th:nth-child(4),#tbList tbody td:nth-child(4){display:none}
 }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+<script src="/assets/chart.umd.min.js"
         integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
         crossorigin="anonymous"></script>
 </head>
@@ -3271,9 +3271,9 @@ async function renderOverview(){
     ]);
     const pur = Array.isArray(pl.purchases) ? pl.purchases : [];
     const now = new Date();
-    const cur = now.toISOString().slice(0,7);
+    const cur = localDate(now).slice(0,7);
     const prevD = new Date(now.getFullYear(), now.getMonth()-1, 15);
-    const prev = prevD.toISOString().slice(0,7);
+    const prev = localDate(prevD).slice(0,7);
     const edRows = (ed.sales||[]).map(x=>({date:x.date, title:x.title, src:'eldorado',
       srcName:'Eldorado', sell:Number(x.price||0), buy:Number(x.buy||0),
       afterFee:Number(x.profit||0), _ed:true}));
@@ -3334,7 +3334,7 @@ async function renderChAll(){
       game:String(r.title||'—'), sell:Number(r.price||0), pf:Number(r.profit||0)}));
     rows.sort((a,b)=>String(b.d||'').localeCompare(String(a.d||'')));
     const top = rows.slice(0, 15);
-    const month = new Date().toISOString().slice(0,7);
+    const month = localDate(new Date()).slice(0,7);
     const msum = rows.filter(r=>String(r.d||'').startsWith(month)).reduce((s,r)=>s+r.pf,0);
     if(g('chAllSum')) g('chAllSum').textContent = (LANG==='ru'?'прибыль за месяц: ':LANG==='en'?'profit this month: ':'прибуток за місяць: ') + (msum>=0?'+':'-') + locMoney(Math.abs(msum));
     if(!top.length){ box.innerHTML = '<div class="none">'+(LANG==='ru'?'Пока нет продаж':LANG==='en'?'No sales yet':'Ще немає продажів')+'</div>'; return; }
@@ -3929,7 +3929,8 @@ function _moneyConvertNode(node){
   // Оригінал тримаємо на самому вузлі: після перерендеру WeakMap втрачав
   // звʼязок, і сума лишалася перерахованою за старим курсом.
   if(node.__moneyOrig === undefined) node.__moneyOrig = txt;
-  _moneyNodes.push(node);
+  if(node.isConnected && _moneyNodes.indexOf(node) < 0) _moneyNodes.push(node);
+  if(_moneyNodes.length > 4000) _moneyNodes = _moneyNodes.filter(function(n){ return n.isConnected; });
   node.nodeValue=txt.replace(re,(m,pre,num)=>{
     const v=(parseFloat(num.replace(/,/g,''))||0)*rate;
     return pre+curSym()+v.toFixed(2);
@@ -4502,6 +4503,7 @@ async function refreshRate(){
 }
 
 async function saveRate(){
+  try{ restoreMoneyText(); }catch(e){}
   const v = parseFloat(g('rateVal').value)||0;
   try{
     await fetch('/api/settings/save',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -5392,9 +5394,11 @@ async function loadSupplierROI(){
   }catch(e){ el.innerHTML='<div class="none">⚠ '+esc(String(e))+'</div>'; }
 }
 
-function refreshCombinedStats(){
+function refreshCombinedStats(rows){
   if(!g('plProfit')) return;
-  const pl = purchases || [], ed = edSales || [];
+  const _filtered = Array.isArray(rows);
+  const pl = _filtered ? rows : (purchases || []);
+  const ed = _filtered ? [] : (edSales || []);
   const plRev = pl.reduce((s,p)=>s+Number(p.sell||0),0);
   const plBuy = pl.reduce((s,p)=>s+Number(p.buy||0),0);
   const plExp = pl.reduce((s,p)=>s+Number(p.expenses||0),0);
@@ -5713,10 +5717,8 @@ async function exportFullExcel(){
   if(typeof XLSX==='undefined'){
     await new Promise((res,rej)=>{
       const s=document.createElement('script');
-      s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-      s.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
-      s.crossOrigin='anonymous';
-      s.onload=res; s.onerror=rej;
+      s.src='/assets/xlsx.full.min.js';
+          s.onload=res; s.onerror=rej;
       document.head.appendChild(s);
     });
   }

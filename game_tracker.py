@@ -5593,7 +5593,7 @@ _SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' ; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src https://fonts.gstatic.com data:; "
         "img-src 'self' data:; connect-src 'self'; "
@@ -6312,6 +6312,20 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             ct, data = _icon_bytes(_n)
             # короткий кеш: іконки оновлюються разом з релізом
             self._send(200, ct, data, extra={"Cache-Control": "public, max-age=300"})
+        elif p.startswith("/assets/"):
+            _name = p[len("/assets/"):].split("?")[0]
+            if _name in ("chart.umd.min.js", "xlsx.full.min.js"):
+                _fp = os.path.join(str(_ASSETS_DIR), _name)
+                try:
+                    with open(_fp, "rb") as _fh:
+                        _data = _fh.read()
+                    self._send(200, "application/javascript; charset=utf-8", _data,
+                               extra={"Cache-Control": "public, max-age=86400"})
+                except OSError:
+                    self._send(404, "text/plain", b"404")
+                return
+            self._send(404, "text/plain", b"404")
+            return
         elif p == "/demo" or p.startswith("/docs/"):
             _base = os.path.realpath(str(_DOCS_DIR))
             if p == "/demo":
