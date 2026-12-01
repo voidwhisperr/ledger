@@ -586,7 +586,6 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 .tb-gmeta{font-size:10px;color:var(--mu);flex:0 0 auto}
 .tb-addrow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .tb-filters{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:12px 0}
-#tbList{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 @media (max-width:1100px){.tb-kpis{grid-template-columns:repeat(3,1fr)}}
 
 /* Taobao v2 — великі картки каталогу */
@@ -603,6 +602,22 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 .tb-gcard .tb-gactions{display:flex;gap:7px;margin-top:auto}
 .tb-gcard .tb-gactions .btn{flex:1;font-size:11px;padding:7px 8px;justify-content:center}
 .tb-filters select,.tb-filters input{border-radius:999px;background:var(--card);border:1px solid var(--brd);color:var(--tx)}
+
+#tbList{overflow-x:auto;border:1px solid var(--brd);border-radius:14px;background:var(--card)}
+#tbList table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+#tbList thead th{position:sticky;top:0;z-index:2;background:var(--card2);color:var(--mu);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--brd);text-align:left;white-space:nowrap;font-weight:600}
+#tbList tbody td{padding:12px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}
+#tbList tbody tr:last-child td{border-bottom:0}
+#tbList tbody tr:hover{background:rgba(90,140,255,.05)}
+#tbList tbody td:first-child{max-width:420px}
+#tbList tbody td b{font-size:13px;line-height:1.3;display:block;margin-bottom:3px}
+#tbList tbody td:nth-child(2){color:var(--gr);font-weight:700;white-space:nowrap}
+#tbList tbody td{white-space:normal}
+#tbList a.ilnk{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--card2);border:1px solid var(--brd)}
+@media (max-width:1200px){
+  #tbList table{font-size:11.5px}
+  #tbList thead th:nth-child(4),#tbList tbody td:nth-child(4){display:none}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
         integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
@@ -2596,6 +2611,9 @@ I18N.en['set.appPass'] = 'APP PASSWORD';
 const _tbX = {"uk":{"selAll":"Обрати всі","selNone":"Скинути","selNoneHint":"Нічого не обрано — увімкніть гру або «Обрати всі»","more":"ще","min":"хв","online":"онлайн","offline":"офлайн","kpiLots":"Лотів","kpiGames":"Ігор","kpiRate":"Курс ¥/$","kpiUpd":"Оновлено","kpiAgent":"Агент","kpiCart":"Кошик","needGame":"Виберіть хоча б одну гру","gameName":"Назва гри","gameQuery":"Запит Taobao (китайською)","allGames":"Усі ігри","cats":"категорій"},"en":{"selAll":"Select all","selNone":"Clear","selNoneHint":"Nothing selected — enable a game or press 'Select all'","more":"more","min":"min","online":"online","offline":"offline","kpiLots":"Lots","kpiGames":"Games","kpiRate":"Rate ¥/$","kpiUpd":"Updated","kpiAgent":"Agent","kpiCart":"Cart","needGame":"Select at least one game","gameName":"Game name","gameQuery":"Taobao query (Chinese)","allGames":"All games","cats":"categories"},"ru":{"selAll":"Выбрать все","selNone":"Сбросить","selNoneHint":"Ничего не выбрано — включите игру или «Выбрать все»","more":"ещё","min":"мин","online":"онлайн","offline":"офлайн","kpiLots":"Лотов","kpiGames":"Игр","kpiRate":"Курс ¥/$","kpiUpd":"Обновлено","kpiAgent":"Агент","kpiCart":"Корзина","needGame":"Выберите хотя бы одну игру","gameName":"Название игры","gameQuery":"Запрос Taobao (по-китайски)","allGames":"Все игры","cats":"категорий"}};
 Object.keys(_tbX).forEach(function(l){ Object.keys(_tbX[l]).forEach(function(k){ I18N[l]['tb.'+k] = _tbX[l][k]; }); });
 I18N.uk['tb.gamesTitle']='Що скачувати';
+I18N.uk['tb.showAll']='Показати всі';
+I18N.en['tb.showAll']='Show all';
+I18N.ru['tb.showAll']='Показать все';
 I18N.en['tb.gamesTitle']='What to download';
 I18N.ru['tb.gamesTitle']='Что скачивать';
 // ═══ task-14 i18n: Channels / Analytics / Settings backup / Ledger+ team ═══
@@ -7044,6 +7062,7 @@ function clearOrderAlert(){
 // 🏮 Taobao
 let tbItems = [], tbGame = '', tbSeg = '', tbSort = 'price', tbRegion = '';
 let tbSummaryByGame = {};
+let tbShowAll = false;
 
 async function tbCart(href, val){
   try{
@@ -7401,7 +7420,7 @@ function renderTaobao(){
   });
   if(!list.length){ el.innerHTML = '<div class="none">'+t('sup.none')+'</div>'; return; }
   el.innerHTML = '<table class="sup-table"><thead><tr><th>'+t('tbth.lot')+'</th><th>'+t('tbth.price')+'</th><th>≈USD</th><th>'+t('tbth.withAgent')+'</th><th>'+t('tbth.atSup')+'</th><th>'+t('tbth.diff')+'</th><th>'+t('tb.type')+'</th><th></th></tr></thead><tbody>'
-    + list.slice(0, 300).map(x => {
+    + (tbShowAll ? list : list.slice(0, 60)).map(x => {
         const sup = x.sup
           ? '<b>$' + Number(x.sup.min).toFixed(2) + '</b><div style="font-size:11px;color:var(--mu)">'+(LANG==='ru'?'медиана':LANG==='en'?'median':'медіана')+' $' + Number(x.sup.median).toFixed(2) + ' · ' + x.sup.n + ' ' + (LANG==='ru'?'лотов':LANG==='en'?'lots':'лотів')+'</div>'
           : '<span style="color:var(--mu)">—</span>';
@@ -7434,7 +7453,8 @@ function renderTaobao(){
         + '<td>' + tbSegBadge(x.segment) + '</td>'
         + '<td>' + (_href ? '<a class="ilnk" href="' + esc(_href) + '" target="_blank" rel="noopener">↗</a>' : '<span style="color:var(--mu)">—</span>') + '</td></tr>';
       }).join('')
-    + '</tbody></table>';
+    + '</tbody></table>'
+    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" onclick="tbShowAll=true;renderTaobao()">' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
 }
 
 // 📦 Склад
@@ -7820,7 +7840,8 @@ function calcMarkets(){
         + '<td style="color:var(--gr);font-weight:700">$' + m.net.toFixed(2) + '</td>'
         + '<td style="color:' + (m.profit>=0?'var(--gr)':'var(--rd)') + ';font-weight:700">' + (m.profit>=0?'+':'') + '$' + m.profit.toFixed(2) + '</td>'
         + '<td>' + m.margin.toFixed(1) + '%</td></tr>'; }).join('')
-    + '</tbody></table>';
+    + '</tbody></table>'
+    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" onclick="tbShowAll=true;renderTaobao()">' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
 }
 
 async function loadMailQueue(force){
