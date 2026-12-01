@@ -2219,7 +2219,12 @@ def _inv_match(title, limit=3):
         if ratio >= 0.45:
             scored.append((round(ratio, 2), x))
     scored.sort(key=lambda p: -p[0])
-    return [{"match": r, **x} for r, x in scored[:limit]]
+    out = []
+    for r, x in scored[:limit]:
+        pub = _inv_public(x)
+        pub["match"] = r
+        out.append(pub)
+    return out
 
 
 _inv_load()
@@ -5801,7 +5806,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 rec = next((c for c in clients if c.get("id") == cid), None)
                 if rec and rec.get("service"):
                     try:
-                        _deprovision_instance(cid, purge=bool(_f("purge")))
+                        _deprovision_instance(cid, purge=str(_f("purge")).strip().lower() in ("1", "true", "yes", "on"))
                     except Exception as e:
                         print("  ⚠ deprovision: %s" % e, flush=True)
                 _clients_save([c for c in clients if c.get("id") != cid])
@@ -5884,7 +5889,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return True
         p = self.path.split("?")[0]
         # Collector agent authenticates with X-GT-TOKEN only (no browser session).
-        if ((p.startswith("/api/taobao") or p.startswith("/api/secrets/"))
+        if ((p.startswith("/api/taobao")
+             or p in ("/api/secrets/request", "/api/secrets/status"))
                 and "X-GT-TOKEN" in self.headers and self._collector_ok()):
             return True
         if (p in ("/join", "/pricing", "/api/license/register", "/api/license/release",
@@ -5930,8 +5936,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _step_up_ok(self, body, otp_key="otp"):
         """Require the current password and (if enabled) a current TOTP code."""
+        if self._rate_limited():
+            return False
         cur = str((body or {}).get("current") or "")
         if not _verify_password(cur):
+            self._note_auth_fail()
             return False
         if _totp_enabled():
             code = str((body or {}).get(otp_key) or (body or {}).get("otp") or "")
@@ -5962,7 +5971,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Real client IP behind Caddy (X-Forwarded-For), else socket peer."""
         try:
             peer = self.client_address[0] if self.client_address else "?"
-            if peer in ("127.0.0.1", "::1"):
+            if peer in ("127.0.0.1", "::1") and os.environ.get("GT_TRUST_PROXY", "1") == "1":
                 # Caddy appends the real peer; the left-most value is user-controlled.
                 xff = (self.headers.get("X-Forwarded-For") or "").split(",")
                 real = xff[-1].strip() if xff else ""
@@ -6040,7 +6049,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                 "/api/license/admin/list", "/api/license/admin/revoke")):
             return True      # публічні статичні файли
         if (self.path.startswith("/api/taobao")
-                or self.path.startswith("/api/secrets/")) and self._collector_ok():
+                or self.path.split("?")[0] in ("/api/secrets/request", "/api/secrets/status")) and self._collector_ok():
             return True
         if AUTH_MODE != "off" and self._device_ok():
             return True          # вже входили з цього пристрою
@@ -6059,7 +6068,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 print(f"  🌐 Cloudflare Access: login {email}", flush=True)
             return True
         if self._rate_limited():
-            ip = self.client_address[0] if self.client_address else "?"
+            ip = self._client_ip()
             with Handler._auth_lock:
                 until = Handler._auth_fails.get(ip, (0, 0.0))[1]
             left = max(1, int(until - time.time()))
@@ -6069,7 +6078,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return False
         if self._auth_ok():
             self._device_cookie = True       # запам'ятати пристрій
-            ip = self.client_address[0] if self.client_address else "?"
+            ip = self._client_ip()
             with Handler._auth_lock:
                 Handler._auth_fails.pop(ip, None)   # успішний вхід скидає лічильник
             return True
@@ -6134,7 +6143,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 or p.startswith("/logo/") or p.startswith("/app-icon")):
             pass  # публічні статичні файли (без них PWA/іконки ламаються)
         elif (AUTH_MODE != "off"
-                and (p.startswith("/api/taobao") or p.startswith("/api/secrets/"))
+                and (p.startswith("/api/taobao")
+                     or p in ("/api/secrets/request", "/api/secrets/status"))
                 and "X-GT-TOKEN" in self.headers and self._collector_ok()):
             pass  # колектор з валідним токеном
         elif (p.startswith("/admin") or p == "/join" or p.startswith("/hosting")
@@ -7055,7 +7065,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                             "error": "Invalid 2FA code" if otp else "Enter the 2FA code"},
                            code=401)
                 return
-            ip = self.client_address[0] if self.client_address else "?"
+            ip = self._client_ip()
             with Handler._auth_lock:
                 Handler._auth_fails.pop(ip, None)
             cookie = ("gt_device=" + self._device_token()
@@ -8832,7 +8842,7 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
         raise ValueError("internal id generation failed")
     if not port:
         port = 8800 + (int(cid[:4], 16) % 1000)
-    root = os.environ.get("GT_CLIENTS_ROOT") or "/root/clients"
+    root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
     app = os.path.join(root, cid, "app")
     data = os.path.join(root, cid, "data")
     os.makedirs(app, exist_ok=True)
@@ -8846,13 +8856,49 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
     if os.path.isdir(os.path.join(src, "assets")):
         shutil.copytree(os.path.join(src, "assets"), os.path.join(app, "assets"), dirs_exist_ok=True)
     password = os.urandom(9).hex()
+    _env_dir = os.environ.get("GT_CLIENTS_ENV") or "/etc/ledger-clients"
+    try:
+        os.makedirs(_env_dir, exist_ok=True)
+    except OSError:
+        pass
+    _env_path = os.path.join(_env_dir, cid + ".env")
+    with open(_env_path, "w", encoding="utf-8") as _fh:
+        _fh.write("GT_AUTH_PASS=%s\n" % password)
+    try:
+        os.chmod(_env_path, 0o600)
+    except OSError:
+        pass
+    _run_user = os.environ.get("GT_CLIENT_USER") or ""
+    if not _run_user:
+        try:
+            import pwd as _pwd
+            _pwd.getpwnam("ledger")
+            _run_user = "ledger"
+        except Exception:
+            _run_user = ""
+    _user_block = ""
+    if _run_user:
+        _user_block = "User=%s\nGroup=%s\n" % (_run_user, _run_user)
+        try:
+            import pwd as _pwd2
+            _uid = _pwd2.getpwnam(_run_user).pw_uid
+            _gid = _pwd2.getpwnam(_run_user).pw_gid
+            for _d in (app, data):
+                for _root2, _dirs, _files in os.walk(_d):
+                    os.chown(_root2, _uid, _gid)
+                    for _fn in _files:
+                        os.chown(os.path.join(_root2, _fn), _uid, _gid)
+        except Exception:
+            pass
     unit = ("[Unit]\nDescription=Ledger client %s\nAfter=network.target\n\n"
             "[Service]\nType=simple\nWorkingDirectory=%s\n"
             "Environment=PORT=%d GT_DATA_DIR=%s GT_BIND=127.0.0.1 GT_PAID=0 "
-            "GT_AUTH=basic GT_AUTH_PASS=%s GT_NO_BROWSER=1 GT_LICENSE_SERVER_MODE=0\n"
+            "GT_AUTH=basic GT_NO_BROWSER=1 GT_LICENSE_SERVER_MODE=0\n"
+            "EnvironmentFile=%s\n%s"
+            "NoNewPrivileges=yes\nPrivateTmp=yes\nProtectSystem=full\nProtectHome=read-only\n"
             "ExecStart=/usr/bin/python3 %s/game_tracker.py\nRestart=always\nRestartSec=3\n\n"
             "[Install]\nWantedBy=multi-user.target\n"
-            % (cid, app, port, data, password, app))
+            % (cid, app, port, data, _env_path, _user_block, app))
     upath = "/etc/systemd/system/gametracker-%s.service" % cid
     with open(upath, "w", encoding="utf-8") as fh:
         fh.write(unit)
@@ -8937,7 +8983,7 @@ def _deprovision_instance(cid, purge=False):
     except OSError:
         pass
     if purge:
-        root = os.environ.get("GT_CLIENTS_ROOT") or "/root/clients"
+        root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
         shutil.rmtree(os.path.join(root, cid), ignore_errors=True)
 
 
