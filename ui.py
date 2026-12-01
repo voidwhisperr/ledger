@@ -2543,10 +2543,11 @@ I18N.en['ch.cookieHelp'] = 'Chrome/Edge: F12 → Application → Cookies → fun
 I18N.ru['ch.cookieHelp'] = 'Chrome/Edge: F12 → Application → Cookie → funpay.com → скопируйте значение golden_key. Хранится только на сервере. Без FunPay-cookie заказы с FunPay не поступают.';
 I18N.uk['set.appPass'] = 'ПАРОЛЬ ДОДАТКА';
 I18N.ru['set.appPass'] = 'ПАРОЛЬ ПРИЛОЖЕНИЯ';
+I18N.en['set.appPass'] = 'APP PASSWORD';
 // ═══ task-14 i18n: Channels / Analytics / Settings backup / Ledger+ team ═══
 Object.assign(I18N.uk, {
   'ed.category':'КАТЕГОРІЯ','ed.noCat':'Без категорії','ed.combined':'Разом з P&L',
-  'bk.last':'Останній бекап','bk.check':'перевірка','bk.restore':'відновлення',
+  'bk.last':'Останній бекап','bk.check':'перевірка','bk.restore':'Відновити',
   'ch.refreshCab':'↺ Оновити з кабінетів','ch.cookieTitle':'Cookie кабінетів',
   'ch.saveCookie':'Зберегти cookie','ch.fromBrowser':'Взяти з браузера',
   'ch.howTo':'Як отримати cookie / токени','ch.loading':'⏳ Завантаження...',
@@ -2558,7 +2559,7 @@ Object.assign(I18N.uk, {
 });
 Object.assign(I18N.en, {
   'ed.category':'CATEGORY','ed.noCat':'No category','ed.combined':'Combined with P&L',
-  'bk.last':'Last backup','bk.check':'check','bk.restore':'restore',
+  'bk.last':'Last backup','bk.check':'check','bk.restore':'Restore',
   'ch.refreshCab':'↺ Refresh from cabinets','ch.cookieTitle':'Cabinet cookies',
   'ch.saveCookie':'Save cookies','ch.fromBrowser':'Take from browser',
   'ch.howTo':'How to get cookies / tokens','ch.loading':'⏳ Loading...',
@@ -2570,7 +2571,7 @@ Object.assign(I18N.en, {
 });
 Object.assign(I18N.ru, {
   'ed.category':'КАТЕГОРИЯ','ed.noCat':'Без категории','ed.combined':'Вместе с P&L',
-  'bk.last':'Последний бэкап','bk.check':'проверка','bk.restore':'восстановление',
+  'bk.last':'Последний бэкап','bk.check':'проверка','bk.restore':'Восстановить',
   'ch.refreshCab':'↺ Обновить из кабинетов','ch.cookieTitle':'Cookie кабинетов',
   'ch.saveCookie':'Сохранить cookie','ch.fromBrowser':'Взять из браузера',
   'ch.howTo':'Как получить cookie / токены','ch.loading':'⏳ Загрузка...',

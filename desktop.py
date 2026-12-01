@@ -273,7 +273,7 @@ def main():
             if _WIDGET_SHOWN.get('on'):
                 WIDGET.hide()
             else:
-                WIDGET.show(); _WIDGET_SHOWN['on'] = True; _WIDGET_SHOWN['on'] = True
+                WIDGET.show(); _WIDGET_SHOWN['on'] = True
         except Exception:
             pass
 
@@ -290,9 +290,11 @@ def main():
         ]
     except Exception:
         _menu = []
+    _local_page = ("127.0.0.1" in str(url)) or ("localhost" in str(url))
     window = webview.create_window(title, url, min_size=(980, 620),
                                    background_color="#0d1017", text_select=True,
-                                   js_api=api, hidden=start_hidden, menu=_menu,
+                                   js_api=(api if _local_page else None),
+                                   hidden=start_hidden, menu=_menu,
                                    **window_kwargs(prefs))
     global WIDGET
     try:

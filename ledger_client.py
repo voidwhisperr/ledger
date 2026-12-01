@@ -317,13 +317,14 @@ def main():
         ]
     except Exception:
         _menu = []
+    _local_page = ("127.0.0.1" in str(url)) or ("localhost" in str(url))
     window = webview.create_window(
         "Ledger+ — Game Account Tracker",
         url,
         min_size=(980, 620),
         background_color="#0d1017",
         text_select=True,
-        js_api=api,
+        js_api=(api if _local_page else None),
         hidden=start_hidden,
         menu=_menu,
         **_prefs_kwargs,

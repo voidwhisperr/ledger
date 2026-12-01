@@ -1,6 +1,6 @@
 
-import json, os, socket, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error, re
-BASE = r"C:/Users/User/Downloads/Ledger-Project-2026-12-01"
+import json, os, os, socket, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error, re
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE)
 PY = sys.executable
 R = []
