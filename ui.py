@@ -588,6 +588,21 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 .tb-filters{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:12px 0}
 #tbList{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 @media (max-width:1100px){.tb-kpis{grid-template-columns:repeat(3,1fr)}}
+
+/* Taobao v2 — великі картки каталогу */
+.tb-wall{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tb-gcard{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:8px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--brd);border-radius:16px;padding:14px;min-height:150px}
+.tb-gcard.on{border-color:var(--a1);box-shadow:0 0 0 1px rgba(90,140,255,.25) inset}
+.tb-gcard .tb-pickrow{display:flex;align-items:center;gap:8px}
+.tb-gcard .tb-gname{font-size:13px;font-weight:700;white-space:normal;line-height:1.25;padding-right:56px}
+.tb-gcard .tb-badge{position:absolute;top:12px;right:12px;font-size:9.5px;padding:3px 8px;border-radius:999px;background:rgba(61,220,151,.12);border:1px solid rgba(61,220,151,.35);color:#57e0a1}
+.tb-gcard .tb-badge.blue{background:rgba(90,140,255,.12);border-color:rgba(90,140,255,.35);color:#9fc0ff}
+.tb-gcard .tb-gprice{font-size:24px;font-weight:800;color:#9fd0ff;letter-spacing:.3px}
+.tb-gcard .tb-gprice small{font-size:11px;color:var(--mu);font-weight:500;margin-left:6px}
+.tb-gcard .tb-gmeta{font-size:11px;color:var(--mu)}
+.tb-gcard .tb-gactions{display:flex;gap:7px;margin-top:auto}
+.tb-gcard .tb-gactions .btn{flex:1;font-size:11px;padding:7px 8px;justify-content:center}
+.tb-filters select,.tb-filters input{border-radius:999px;background:var(--card);border:1px solid var(--brd);color:var(--tx)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
         integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD"
@@ -1132,6 +1147,30 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="margin-top:6px">На ПК: запусти <b>launchers\install_taobao_agent.bat</b> з папки Ledger, встав ці два значення, дочекайся Chromium. Потім один раз увійди в Taobao через QR.</div>
       </div>
     </details>
+    <div id="tbEnrichInfo" style="font-size:12px;color:var(--mu);margin-bottom:10px"></div>
+    <div id="tbSummary" style="display:none"></div>
+    <div id="tbKpis" class="tb-kpis"></div>
+    <div id="tbGames" class="tb-band">
+      <div class="tb-band-head">
+        <b data-i18n="tb.gamesTitle">Що скачувати</b>
+        <span id="tbGamesCount" class="tb-count"></span>
+        <div class="tb-band-actions">
+          <button class="btn" onclick="tbToggleAll(true)">☑ <span data-i18n="tb.selAll">Обрати всі</span></button>
+          <button class="btn" onclick="tbToggleAll(false)">☐ <span data-i18n="tb.selNone">Скинути</span></button>
+          <button class="btn" onclick="tbFocusAdd()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+
+          <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)" checked> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
+        </div>
+      </div>
+      <div id="tbChips" class="tb-chips"></div>
+      <div id="tbGameList" class="tb-wall"></div>
+      <div id="tbAddRow" class="tb-addrow">
+        <input id="tbGameName" style="font-size:12px;padding:6px 9px;width:165px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Назва гри">
+        <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
+        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddGame()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+      </div>
+      <div style="font-size:11px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
+    </div>
     <div class="tb-filters">
       <input id="tbQ" placeholder="🔍 Пошук по назві..." oninput="renderTaobao()" style="width:220px">
       <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:5px">
@@ -1166,30 +1205,6 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       </select>
     </div>
     <div id="tbCartInfo" style="font-size:12px;margin-bottom:10px"></div>
-    <div id="tbEnrichInfo" style="font-size:12px;color:var(--mu);margin-bottom:10px"></div>
-    <div id="tbSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"></div>
-    <div id="tbKpis" class="tb-kpis"></div>
-    <div id="tbGames" class="tb-band">
-      <div class="tb-band-head">
-        <b data-i18n="tb.gamesTitle">Що скачувати</b>
-        <span id="tbGamesCount" class="tb-count"></span>
-        <div class="tb-band-actions">
-          <button class="btn" onclick="tbToggleAll(true)">☑ <span data-i18n="tb.selAll">Обрати всі</span></button>
-          <button class="btn" onclick="tbToggleAll(false)">☐ <span data-i18n="tb.selNone">Скинути</span></button>
-          <button class="btn" onclick="tbFocusAdd()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
-
-          <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)" checked> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
-        </div>
-      </div>
-      <div id="tbChips" class="tb-chips"></div>
-      <div id="tbGameList" class="tb-wall"></div>
-      <div id="tbAddRow" class="tb-addrow">
-        <input id="tbGameName" style="font-size:12px;padding:6px 9px;width:165px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Назва гри">
-        <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddGame()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
-      </div>
-      <div style="font-size:11px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
-    </div>
     <div id="tbList"><div class="none">⏳ Завантаження...</div></div>
     <div id="tbRuns" style="font-size:11px;color:var(--mu);margin-top:10px"></div>
   </div>
@@ -7028,6 +7043,7 @@ function clearOrderAlert(){
 }
 // 🏮 Taobao
 let tbItems = [], tbGame = '', tbSeg = '', tbSort = 'price', tbRegion = '';
+let tbSummaryByGame = {};
 
 async function tbCart(href, val){
   try{
@@ -7137,18 +7153,35 @@ function tbRenderGames(games){
   const none = tbSel.length && tbSel[0]==='__none__';
   tbSel = tbSel.filter(function(n){ return n==='__none__' || tbGamesAll.some(function(x){ return x.name===n; }); });
   const escA=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
+  const sumBy = (typeof tbSummaryByGame!=='undefined') ? tbSummaryByGame : {};
   box.innerHTML = tbGamesAll.map(function(x){
     const on = none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0);
-    const cats = (x.queries||[]).length;
-    const custom = x.custom
-      ? '<span class="tb-gmeta" style="color:var(--gr)">'+t('tb.gameCustom')+'</span><span class="tb-gmeta" style="cursor:pointer" data-tbrm="'+escA(x.name)+'">✕</span>'
-      : '<span class="tb-gmeta">'+cats+' '+t('tb.cats')+'</span>';
-    return '<label class="tb-gcard'+(on?' on':'')+'">'
-      + '<input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+escA(x.name)+'\',this.checked)">'
-      + '<span class="tb-gname">'+escA(x.name)+'</span>' + custom + '</label>';
+    const lots = (tbItems||[]).filter(function(i){ return i.game===x.name; });
+    let minCny = 0;
+    lots.forEach(function(i){ const v=Number(i.price_cny||0); if(v>0 && (!minCny || v<minCny)) minCny=v; });
+    const sm = sumBy[x.name] || null;
+    const sup = sm && sm.sup_min ? Number(sm.sup_min) : 0;
+    const ratio = (minCny>0 && sup>0) ? (sup/minCny) : (sm && sm.tb_min>0 ? sm.sup_min/sm.tb_min : 0);
+    const priceTxt = minCny>0 ? '¥'+minCny.toFixed(2) : (sm && sm.tb_min ? '¥'+Number(sm.tb_min).toFixed(2) : '—');
+    const meta = (sup>0 ? 'постачальник $'+sup.toFixed(2)+' · ×'+(ratio?ratio.toFixed(1):'—') : lots.length+' лотів');
+    const badge = x.custom ? '<span class="tb-badge blue">своя</span>'
+      : (sup>0 ? '<span class="tb-badge blue">від $'+sup.toFixed(2)+'</span>' : '<span class="tb-badge">'+(x.queries||[]).length+' кат.</span>');
+    return '<div class="tb-gcard'+(on?' on':'')+'" data-tbgame="'+escA(x.name)+'">'
+      + badge
+      + '<div class="tb-pickrow"><input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+escA(x.name)+'\',this.checked)">'
+      + '<span class="tb-gname">'+escA(x.name)+'</span></div>'
+      + '<div class="tb-gprice">'+priceTxt+(ratio? '<small>×'+ratio.toFixed(1)+'</small>':'')+'</div>'
+      + '<div class="tb-gmeta">'+meta+'</div>'
+      + '<div class="tb-gactions">'
+      +   '<button class="btn" data-tbfilter="'+escA(x.name)+'">🛒 Лоти</button>'
+      +   '<button class="btn" data-tbrm2="'+escA(x.name)+'">↗</button>'
+      + '</div></div>';
   }).join('');
-  box.querySelectorAll('[data-tbrm]').forEach(function(el){
-    el.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); tbRemoveGame(el.getAttribute('data-tbrm')); });
+  box.querySelectorAll('[data-tbfilter]').forEach(function(el){
+    el.addEventListener('click', function(ev){ ev.preventDefault(); tbGame=el.getAttribute('data-tbfilter'); const sel=g('tbGame'); if(sel) sel.value=tbGame; renderTaobao(); });
+  });
+  box.querySelectorAll('[data-tbrm2]').forEach(function(el){
+    el.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); tbRemoveGame(el.getAttribute('data-tbrm2')); });
   });
   const active = tbGamesAll.filter(function(x){ return none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0); });
   const cnt = g('tbGamesCount');
@@ -7305,6 +7338,7 @@ async function loadTaobao(statusOnly){
       sel.value = cur || '';
     }
     const sum = g('tbSummary');
+    try{ tbSummaryByGame = {}; (d.summary||[]).forEach(function(r){ if(r && r.game) tbSummaryByGame[r.game]=r; }); }catch(e){}
     if(sum){
       sum.innerHTML = (d.summary || []).slice(0, 6).map(r => {
         const x = (r.tb_min > 0 && r.sup_min > 0) ? (r.sup_min / r.tb_min) : 0;
