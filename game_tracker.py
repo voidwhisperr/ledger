@@ -4617,7 +4617,7 @@ ENC_MAGIC = b"LEDGER-ENC-1\n"
 
 
 def _encrypt_backup(raw, password):
-    if len(str(password or "")) < 4:
+    if len(str(password or "")) < 8:
         raise ValueError("пароль закороткий (мін. 4)")
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -5630,6 +5630,7 @@ _ROLE_DESTRUCTIVE = (
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 30   # обриваємо повільні/завислі з'єднання (slowloris)
     server_version = "Ledger"
     sys_version = ""
     html_bytes = b""
@@ -6968,9 +6969,12 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         email = str(body.get("email") or "").strip().lower()[:200]
         sec = _read_json(SECRETS_FILE, {}) or {}
         configured = str(sec.get("recovery_email") or (_read_json(SETTINGS_FILE, {}) or {}).get("recovery_email") or "").strip().lower()
-        if not configured or email != configured:
+        if not configured:
             self._json({"ok": False, "error_code": "recovery_not_configured",
                         "error": "Recovery email is not configured"}, code=400); return
+        if email != configured:
+            # не розкриваємо, чи існує такий recovery-email
+            self._json({"ok": True, "sent": True}); return
         ip = self._client_ip()
         now = time.time()
         if self.path.split("?")[0].endswith("/request"):
@@ -9554,9 +9558,8 @@ def _license_info():
 
 def _license_store(bound, claim):
     path = os.path.join(str(_BASE_DIR), ".gt_license.json")
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump({"code": str(bound), "claim": str(claim),
-                   "activated_at": int(time.time())}, fh)
+    _atomic_dump(path, {"code": str(bound), "claim": str(claim),
+                        "activated_at": int(time.time())})
     try:
         os.chmod(path, 0o600)
     except OSError:
