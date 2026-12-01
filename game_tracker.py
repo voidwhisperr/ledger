@@ -5929,7 +5929,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  "/manifest.json", "/favicon.ico", "/favicon-32.png", "/apple-touch-icon.png",
                  "/sw.js", "/icon.svg", "/icon.png", "/ledger.svg", "/demo", *_ICON_ALIASES)
                 or p.startswith("/admin") or p.startswith("/hosting")
-                or p.startswith("/app-icon") or p.startswith("/logo/")
+                or p.startswith("/app-icon") or p.startswith("/assets/") or p.startswith("/logo/")
                 or p.startswith("/docs/") or p.lstrip("/") in _ICONS_B64
                 or p.lstrip("/") in _ICON_ALIASES or p.lstrip("/") in _ICON_VERSIONED):
             return True
@@ -6164,6 +6164,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json({"ok": True, "version": APP_VERSION,
                         "uptime": int(time.time() - _START_TS)})
             return
+        if p.startswith("/assets/"):
+            _name = p[len("/assets/"):].split("?")[0]
+            if _name in ("chart.umd.min.js", "xlsx.full.min.js"):
+                _fp = os.path.join(str(_ASSETS_DIR), _name)
+                try:
+                    with open(_fp, "rb") as _fh:
+                        _data = _fh.read()
+                    self._send(200, "application/javascript; charset=utf-8", _data,
+                               extra={"Cache-Control": "public, max-age=86400"})
+                except OSError:
+                    self._send(404, "text/plain", b"404")
+                return
+            self._send(404, "text/plain", b"404")
+            return
+
         if p in ("/api/license/register", "/api/license/release",
                  "/api/auth/recovery/request", "/api/auth/recovery/confirm"):
             pass  # public endpoints: public, protected by the key signature
@@ -6171,7 +6186,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                   "/apple-touch-icon.png", "/sw.js", "/icon.svg", "/icon.png", "/ledger.svg")
                 or p.lstrip("/") in _ICON_ALIASES or p.lstrip("/") in _ICON_VERSIONED
                 or p.split("?")[0].lstrip("/") in _ICONS_B64
-                or p.startswith("/logo/") or p.startswith("/app-icon")):
+                or p.startswith("/logo/") or p.startswith("/assets/") or p.startswith("/app-icon")):
             pass  # публічні статичні файли (без них PWA/іконки ламаються)
         elif (AUTH_MODE != "off"
                 and (p.startswith("/api/taobao")
@@ -6184,7 +6199,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                        "/docs/cookie-block.png", "/docs/DEMO.html")
               or p.startswith("/docs/demo/")
               or p == "/demo"
-              or p.startswith("/app-icon") or p == "/manifest.json"
+              or p.startswith("/app-icon") or p.startswith("/assets/") or p == "/manifest.json"
               or p in _ICON_ALIASES):
             pass  # admin token / public icons and manifest
         elif AUTH_MODE != "off" and not self._device_ok() and self._rate_limited():
@@ -6312,20 +6327,6 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             ct, data = _icon_bytes(_n)
             # короткий кеш: іконки оновлюються разом з релізом
             self._send(200, ct, data, extra={"Cache-Control": "public, max-age=300"})
-        elif p.startswith("/assets/"):
-            _name = p[len("/assets/"):].split("?")[0]
-            if _name in ("chart.umd.min.js", "xlsx.full.min.js"):
-                _fp = os.path.join(str(_ASSETS_DIR), _name)
-                try:
-                    with open(_fp, "rb") as _fh:
-                        _data = _fh.read()
-                    self._send(200, "application/javascript; charset=utf-8", _data,
-                               extra={"Cache-Control": "public, max-age=86400"})
-                except OSError:
-                    self._send(404, "text/plain", b"404")
-                return
-            self._send(404, "text/plain", b"404")
-            return
         elif p == "/demo" or p.startswith("/docs/"):
             _base = os.path.realpath(str(_DOCS_DIR))
             if p == "/demo":
