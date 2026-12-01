@@ -1544,7 +1544,7 @@ def _login_html():
     h = h.replace("<title>Sign in · Ledger</title>", "<title>Sign in · Ledger+</title>")
     for _href in ("/app-icon-32.png", "/app-icon.svg", "/app-icon-192.png",
                   "/app-icon-180.png", "/favicon-v5.ico", "/favicon-32-v5.png"):
-        h = h.replace('href="' + _href + '"', 'href="' + _href + '?v=12"')
+        h = h.replace('href="' + _href + '"', 'href="' + _href + '?v=14"')
     h = h.replace("'Вхід · Ledger'", "'Вхід · Ledger+'")
     h = h.replace("'Sign in · Ledger'", "'Sign in · Ledger+'")
     h = h.replace("'Вход · Ledger'", "'Вход · Ledger+'")
