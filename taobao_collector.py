@@ -28,6 +28,22 @@ if _pw_path:
 # Адреса трекера й токен агента — з оточення або config.json
 SERVER = os.environ.get("GT_SERVER", "")
 TOKEN = os.environ.get("GT_TOKEN", "")
+
+# Один CDP-порт (9222) не витримує паралельних Playwright-сесій:
+# збір, enrich і push_cookie серіалізуються цим локом.
+_CDP_LOCK = threading.Lock()
+
+
+def _serialized(fn):
+    def _w(*a, **k):
+        if not _CDP_LOCK.acquire(timeout=180):
+            raise RuntimeError("CDP busy")
+        try:
+            return fn(*a, **k)
+        finally:
+            _CDP_LOCK.release()
+    _w.__name__ = getattr(fn, "__name__", "wrapped")
+    return _w
 try:
     _cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json"),
                           encoding="utf-8"))
@@ -35,6 +51,12 @@ try:
     TOKEN = TOKEN or _cfg.get("token", "")
 except Exception:
     pass
+if SERVER and not (
+        SERVER.startswith("https://")
+        or SERVER.startswith("http://127.0.0.1")
+        or SERVER.startswith("http://localhost")):
+    print("⚠ GT_SERVER має бути https:// (http лише для localhost) — агент зупинено")
+    SERVER = ""
 if not SERVER or not TOKEN:
     print("⚠ Задайте GT_SERVER і GT_TOKEN (або config.json)");
 CDP = "http://127.0.0.1:9222"
@@ -220,6 +242,7 @@ def wait_captcha(page, limit=300, tag=""):
     return False
 
 
+@_serialized
 def enrich(hrefs):
     """Відкриває сторінки лотів і збирає: оплата карткою, кількість варіантів, продано."""
     from playwright.sync_api import sync_playwright
@@ -317,6 +340,7 @@ def wait_for_results(p, deadline):
     return 0
 
 
+@_serialized
 def run_all():
     """Один повний збір. Повертає (успішних запитів, лотів)."""
     _collecting["on"] = True
@@ -501,6 +525,7 @@ def _zeusx_token(ctx):
         return ""
 
 
+@_serialized
 def _cookie_from_browser(what="both"):
     """Бере cookie FunPay/ZeusX із відкритого вікна браузера (CDP)."""
     from playwright.sync_api import sync_playwright

@@ -27,6 +27,7 @@ import socket
 import threading
 import urllib.request
 import urllib.error
+import html
 import urllib.parse
 import pathlib
 
@@ -42,6 +43,7 @@ DEVICE_COOKIE_MAX_AGE = 12 * 3600
 _RESERVED_COOKIES = frozenset({PROXY_COOKIE})
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://")
+MAX_BODY = 20 * 1024 * 1024
 _PROXY_PATH = "/__ledger_proxy__"
 
 
@@ -299,6 +301,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(_NoRedirect)
 
 
+def _same_origin(url, origin):
+    """True/False: чи збігається scheme://host:port із очікуваним origin."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        return ("%s://%s" % (u.scheme, u.netloc)).lower() == str(origin).lower().rstrip("/")
+    except Exception:
+        return False
+
+
 def start_proxy(remote, user="", password="", title="Ledger"):
     import http.server
     import secrets as _secrets
@@ -313,6 +324,7 @@ def start_proxy(remote, user="", password="", title="Ledger"):
         auth = "Basic " + base64.b64encode(("%s:%s" % (user, password)).encode("utf-8")).decode("ascii")
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        timeout = 30
         protocol_version = "HTTP/1.1"
         server_version = "LedgerDesktop"
 
@@ -399,6 +411,7 @@ def start_proxy(remote, user="", password="", title="Ledger"):
 
         def _deny(self):
             data = b"403 forbidden"
+            self.close_connection = True
             self.send_response(403)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(data)))
@@ -427,7 +440,7 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                     return self._deny()
                 self.send_response(302)
                 self.send_header("Location", "/")
-                self.send_header("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400" % (PROXY_COOKIE, token))
+                self.send_header("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (PROXY_COOKIE, token))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Content-Length", "0")
@@ -435,15 +448,28 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                 return
             if not self._proxy_ok():
                 return self._deny()
+            _p = self.path.split("?", 1)[0]
+            if not _p.startswith("/") or _p.startswith("//"):
+                self.close_connection = True
+                self.send_error(400, "bad request target")
+                return
+            if (self.headers.get("Transfer-Encoding") or "").strip() or \
+                    (self.headers.get("Expect") or "").strip():
+                self.close_connection = True
+                self.send_error(413, "transfer-encoding not supported")
+                return
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except Exception:
                 length = 0
+            if length < 0 or length > MAX_BODY:
+                self.send_error(413, "payload too large")
+                return
             body = self.rfile.read(length) if length else None
             hdrs = {}
             for k, v in self.headers.items():
                 lk = k.lower()
-                if lk in ("host", "connection", "proxy-connection", "accept-encoding", "authorization"):
+                if lk in ("host", "connection", "proxy-connection", "accept-encoding", "authorization", "transfer-encoding"):
                     continue
                 if lk == "cookie":
                     v = _without_reserved_cookies(v)
@@ -452,7 +478,9 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                 elif lk == "origin":
                     v = _rewrite_origin(v, local_origins, upstream_origin)
                     if not v:
-                        continue
+                        self.close_connection = True
+                        self.send_error(403, "origin not allowed")
+                        return
                 elif lk == "referer":
                     v = _rewrite_referer(v, local_origins, upstream_origin)
                     if not v:
@@ -461,9 +489,13 @@ def start_proxy(remote, user="", password="", title="Ledger"):
             hdrs["Accept-Encoding"] = "identity"
             if auth:
                 hdrs["Authorization"] = auth
-            req = urllib.request.Request(remote + self.path, data=body, headers=hdrs, method=self.command)
+            _target = remote + self.path
+            if not _same_origin(_target, upstream_origin):
+                self.send_error(400, "origin mismatch")
+                return
+            req = urllib.request.Request(_target, data=body, headers=hdrs, method=self.command)
             try:
-                resp = OPENER.open(req, timeout=90)
+                resp = OPENER.open(req, timeout=30)
                 data = resp.read()
                 self.send_response(resp.status)
                 self._copy(resp.headers)
@@ -485,13 +517,14 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                         "<h2>%s</h2><p style='color:#8b95a9'>%s</p>"
                         "<p style='color:#8b95a9'>Перевірте інтернет і адресу сервера.</p>"
                         "<button onclick='location.reload()' style='padding:10px 18px;font-size:15px;border-radius:8px'>"
-                        "Повторити</button></body>") % (title, title + " недоступний", str(e)[:300])
+                        "Повторити</button></body>") % (html.escape(title), html.escape(title + " недоступний"), html.escape(str(e)[:300]))
                 data = page.encode("utf-8")
                 self.send_response(502)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                if self.command != "HEAD":
+                    self.wfile.write(data)
 
         do_GET = _serve
         do_POST = _serve

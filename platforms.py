@@ -138,35 +138,86 @@ def _platform_zeusx_orders(cookie, limit=20):
     """Справжні продажі ZeusX → у чергу 📥 (щоб додати в P&L одним кліком)."""
     added = 0
     try:
-        d = _zx_call("/v1/earning/ongoing-earning", cookie, method="POST",
-                     body={"pageIndex": 0})
-        for e in ((d or {}).get("data") or {}).get("earnings") or []:
-            if (e.get("transaction_status") or "").upper() != "SUCCEEDED":
-                continue
-            oid = "zx-" + str(e.get("transaction_id") or e.get("offer_code") or "")[:40]
-            if oid in _imp_ids():
-                continue
-            price = e.get("listed_price")
-            net = e.get("earning_amount")
-            item = {
-                "id": oid, "ts": int(time.time()), "platform": "ZeusX", "kind": "order",
-                "subject": (e.get("title") or "")[:200],
-                "body": ("Покупець: %s\nOffer: %s\nЦіна: $%s\nНа руки: $%s\nДата: %s"
-                         % (e.get("buyer_login_name") or e.get("buyer_display_name") or "?",
-                            e.get("offer_code") or "", price, net,
-                            (e.get("purchase_date") or "")[:10])),
-                "orderId": str(e.get("offer_code") or ""),
-                "price": float(price) if price is not None else None,
-                "game": "", "status": "new", "source": "zeusx_api",
-            }
-            if _mailq_add(item):
-                added += 1
-            _imported_mark([oid])
-            if added >= limit:
+        page = 0
+        while page < 10 and added < limit:
+            d = _zx_call("/v1/earning/ongoing-earning", cookie, method="POST",
+                         body={"pageIndex": page})
+            rows = ((d or {}).get("data") or {}).get("earnings") or []
+            if not rows:
                 break
+            for e in rows:
+                try:
+                    if (e.get("transaction_status") or "").upper() != "SUCCEEDED":
+                        continue
+                    tid = str(e.get("transaction_id") or "").strip()
+                    if not tid:
+                        continue  # без transaction_id запис не унікальний
+                    oid = "zx-" + tid
+                    if oid in _imp_ids():
+                        continue
+                    price = e.get("listed_price")
+                    net = e.get("earning_amount")
+                    try:
+                        price_f = float(price) if price is not None else None
+                    except (TypeError, ValueError):
+                        price_f = None
+                    item = {
+                        "id": oid, "ts": int(time.time()), "platform": "ZeusX", "kind": "order",
+                        "subject": (e.get("title") or "")[:200],
+                        "body": ("Покупець: %s\nOffer: %s\nЦіна: $%s\nНа руки: $%s\nДата: %s"
+                                 % (e.get("buyer_login_name") or e.get("buyer_display_name") or "?",
+                                    e.get("offer_code") or "", price_f, net,
+                                    (e.get("purchase_date") or "")[:10])),
+                        "orderId": str(e.get("offer_code") or ""),
+                        "price": price_f,
+                        "game": "", "status": "new", "source": "zeusx_api",
+                    }
+                    if _mailq_add(item):
+                        added += 1
+                    _imported_mark([oid])
+                    if added >= limit:
+                        break
+                except Exception as _e1:
+                    print("  ⚠ ZeusX lot: %s" % str(_e1)[:80], flush=True)
+                    continue
+            page += 1
     except Exception as e:
         print(f"  ⚠ ZeusX замовлення: {e}", flush=True)
     return added
+
+
+def _parse_money(text):
+    """'1 234,56 ₽' -> (1234.56, 'RUB'). Невідоме -> (None, None)."""
+    raw = str(text or "").replace("\u00a0", " ").strip()
+    cur = "USD"
+    low = raw.lower()
+    if "₽" in raw or "руб" in low:
+        cur = "RUB"
+    elif "€" in raw:
+        cur = "EUR"
+    elif "₴" in raw or "грн" in low:
+        cur = "UAH"
+    elif "¥" in raw:
+        cur = "CNY"
+    num = re.sub(r"[^\d.,]", "", raw)
+    if not num:
+        return None, None
+    if "," in num and "." in num:
+        if num.rfind(",") > num.rfind("."):
+            num = num.replace(".", "").replace(",", ".")
+        else:
+            num = num.replace(",", "")
+    elif "," in num:
+        whole, _, frac = num.rpartition(",")
+        num = (whole.replace(",", "") + "." + frac) if len(frac) in (1, 2) else num.replace(",", "")
+    else:
+        parts = num.split(".")
+        if len(parts) > 2:
+            num = "".join(parts[:-1]) + "." + parts[-1]
+    try:
+        return round(float(num), 2), cur
+    except ValueError:
+        return None, None
 
 
 def _funpay_fetch_orders(cookie):
@@ -176,16 +227,16 @@ def _funpay_fetch_orders(cookie):
         "Referer": "https://funpay.com/"})
     with urllib.request.urlopen(req, timeout=25) as r:
         html = r.read().decode("utf-8", "replace")
-    if "Мої продажі" not in html and "My sales" not in html:
+    if not re.search(r"(Мо[їи] продаж[іи]|My sales)", html, re.I):
         raise RuntimeError("FunPay cookie is expired - the seller cabinet is not shown")
     out = []
-    for m in re.finditer(r'<a href="https://funpay\.com/[^"]*/orders/([A-Z0-9]{4,})/"[^>]*>(.*?)</a>',
+    for m in re.finditer(r'<a href="(?:https://funpay\.com)?/[^"]*?/orders/([A-Za-z0-9_-]{4,})/"[^>]*>(.*?)</a>',
                          html, re.S):
         code, block = m.group(1), m.group(2)
         tm = re.search(r'class="tc-date-time">([^<]+)<', block)
         om = re.search(r'class="tc-order">#?([^<]+)<', block)
         stm = re.search(r'class="tc-status[^"]*">([^<]+)<', block)
-        pm = re.search(r'class="tc-price[^"]*">([\d.,]+)', block)
+        pm = re.search(r'class="tc-price[^"]*">\s*([^<]{1,40})', block)
         dm = re.search(r'class="order-desc">\s*<div>([^<]+)<', block)
         # другий рядок опису: «Identity V, Аккаунти» = гра + категорія
         gm = re.search(r'class="text-muted">\s*([^<]+)<', block)
@@ -197,17 +248,13 @@ def _funpay_fetch_orders(cookie):
                 game, cat = parts[0][:60], parts[1][:40]
             else:
                 game = meta[:60]
-        price = None
-        if pm:
-            try:
-                price = float(pm.group(1).replace(",", "."))
-            except ValueError:
-                price = None
+        price, currency = _parse_money(pm.group(1) if pm else "")
         out.append({"code": code, "order_no": (om.group(1).strip() if om else code),
                     "title": " ".join((dm.group(1) if dm else "").split())[:200],
                     "game": game, "category": cat,
                     "status": (stm.group(1).strip() if stm else ""),
-                    "date": (tm.group(1).strip() if tm else ""), "price": price})
+                    "date": (tm.group(1).strip() if tm else ""), "price": price,
+                    "currency": currency})
         if len(out) >= 30:
             break
     return out
@@ -343,7 +390,7 @@ def my_offers(cookie=None, limit=60):
             return {"ok": False, "error_code": "zeusx_seller_missing",
                     "error": "Could not determine the ZeusX seller_id"}
         path = ("/v1/offer/get-selling-offers-by-seller?seller_id=%s"
-                "&pageIndex=0&sort=newest&product_state=Available" % seller_id)
+                "&pageIndex=0&sort=newest&product_state=Available" % urllib.parse.quote(str(seller_id)))
         d = _zx_call(path, cookie) or {}
         items = ((d.get("data") or {}).get("sellingProducts") or [])[:limit]
         out = []
@@ -360,7 +407,7 @@ def my_offers(cookie=None, limit=60):
                 "qty": x.get("quantity"),
                 "status": x.get("offer_status") or "",
                 "slug": x.get("slug") or "",
-                "url": ("https://zeusx.com/offer/" + str(x.get("slug"))) if x.get("slug") else "",
+                "url": ("https://zeusx.com/offer/" + urllib.parse.quote(str(x.get("slug")), safe="")) if x.get("slug") else "",
                 "created": x.get("created_date") or "",
                 "likes": x.get("liking_count") or 0,
                 "rating": x.get("seller_rating"),
@@ -419,4 +466,3 @@ def platforms_data(force=False):
             "mail_msgs": msgs, "zeusx_imported": iz, "funpay_imported": ifp, "ts": int(now)}
     _platform_cache.update({"ts": now, "data": data})
     return data
-

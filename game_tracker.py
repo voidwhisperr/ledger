@@ -100,6 +100,94 @@ SUP_TS_FILE   = str(_BASE_DIR / ".gt_sup_ts.json")
 SCRAPER_STATE_FILE = str(_BASE_DIR / ".gt_scraper.json")
 NEWS_STATE_FILE = str(_BASE_DIR / ".gt_sitemap.json")
 TAOBAO_FILE = str(_BASE_DIR / ".gt_taobao.json")
+
+GAMES_FILE = str(_BASE_DIR / ".gt_taobao_games.json")
+
+# Канонічний список ігор і пошукових запитів Taobao: (гра, запит)
+TAOBAO_QUERIES = [
+    ("Arknights", "明日方舟 初始号"), ("Arknights", "明日方舟 成品号"),
+    ("Arknights Endfield", "明日方舟终末地 初始号"),
+    ("FGO", "FGO 初始号"), ("FGO", "FGO 成品号"), ("FGO", "FGO 毕业号"),
+    ("Zenless Zone Zero", "绝区零 初始号"), ("Zenless Zone Zero", "绝区零 成品号"),
+    ("Wuthering Waves", "鸣潮 初始号"), ("Wuthering Waves", "鸣潮 成品号"),
+    ("Wuthering Waves", "鸣潮 毕业号"),
+    ("Nikke", "NIKKE 初始号"), ("Nikke", "NIKKE 成品号"),
+    ("Blue Archive", "碧蓝档案 初始号"), ("Blue Archive", "碧蓝档案 成品号"),
+    ("Dokkan", "七龙珠爆裂大战 初始号"),
+    ("Cookie Run", "姜饼人王国 初始号"), ("Cookie Run", "姜饼人王国 成品号"),
+    ("Epic Seven", "第七史诗 初始号"), ("Epic Seven", "第七史诗 成品号"),
+    ("Dragon Ball Legends", "龙珠激斗 初始号"), ("Dragon Ball Legends", "龙珠激斗 成品号"),
+    ("One Piece", "海贼王 初始号"),
+    ("Reverse 1999", "重返未来1999 初始号"),
+    ("Uma Musume", "赛马娘 初始号"), ("Uma Musume", "赛马娘 成品号"),
+    ("Princess Connect", "公主连结 初始号"),
+    ("Granblue Fantasy", "碧蓝幻想 初始号"),
+    ("Limbus Company", "边狱公司 初始号"),
+    ("Snowbreak", "尘白禁区 初始号"),
+    ("Bleach", "死神brave souls 初始号"),
+    # додано з каталогу постачальників (2026-12-01)
+    ("Genshin Impact", "原神 初始号"),
+    ("Honkai Star Rail", "崩坏星穹铁道 初始号"),
+    ("Honkai Impact 3", "崩坏3 初始号"),
+    ("Punishing Gray Raven", "战双帕弥什 初始号"),
+    ("Aether Gazer", "深空之眼 初始号"),
+    ("Tower of Fantasy", "幻塔 初始号"),
+    ("Brown Dust 2", "棕色尘埃2 初始号"),
+    ("Path to Nowhere", "无期迷途 初始号"),
+    ("Girls' Frontline 2", "少女前线2 初始号"),
+    ("Alchemy Stars", "白夜极光 初始号"),
+    ("Azur Promilia", "蓝色星原 初始号"),
+    ("Star Savior", "崩坏 星 初始号"),
+    ("Ensemble Stars", "偶像梦幻祭 初始号"),
+    ("Monster Hunter Outlanders", "怪物猎人 初始号"),
+]
+
+
+def _taobao_custom_games():
+    try:
+        v = _read_json(GAMES_FILE, []) or []
+        return v if isinstance(v, list) else []
+    except Exception:
+        return []
+
+
+def _taobao_games_list():
+    """Список ігор для UI: [{name, queries, custom}] — вбудовані + свої."""
+    merged = {}
+    per = {}
+    for g, q in TAOBAO_QUERIES:
+        per.setdefault(g, []).append(q)
+    for g, qs in per.items():
+        merged[g] = {"name": g, "queries": qs, "custom": False}
+    out = list(merged.values())
+    for it in _taobao_custom_games():
+        name = str((it or {}).get("name") or "").strip()[:60]
+        query = str((it or {}).get("query") or "").strip()[:120]
+        if name and query and name not in merged:
+            out.append({"name": name, "queries": [query], "custom": True})
+    return out
+
+
+def _id_sort_key(rec):
+    """Сортувальний ключ, стійкий до рядкових id (ed-12345)."""
+    try:
+        return int(str((rec or {}).get("id") or 0)[:18] or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _taobao_scan(selected=None):
+    """Пари (гра, запит) для вибраних ігор; порожній вибір = всі."""
+    games = _taobao_games_list()
+    by = {g["name"]: g for g in games}
+    names = [n for n in (selected or []) if n in by] or [g["name"] for g in games]
+    scan, used = [], []
+    for n in names:
+        for q in by[n]["queries"]:
+            scan.append({"game": n, "query": q})
+        used.append(n)
+    return scan, used
+
 INVENTORY_FILE = str(_BASE_DIR / ".gt_inventory.json")
 SETTINGS_FILE = str(_BASE_DIR / ".gt_settings.json")
 PAYMENTS_FILE = str(_BASE_DIR / ".gt_payments.json")
@@ -118,6 +206,7 @@ AUTH_USER = os.environ.get("GT_AUTH_USER", "admin")
 AUTH_PASS = os.environ.get("GT_AUTH_PASS", "")
 
 SECRETS_FILE = str(_BASE_DIR / ".gt_secrets.json")
+PLUS_MODE = bool(os.environ.get("LEDGER_PLUS") or os.environ.get("GT_CLIENTS_ROOT"))
 
 _WRITE_LOCK = threading.RLock()
 
@@ -148,6 +237,15 @@ SNAP_MIN_GAP = 180      # не частіше ніж раз на 3 хв на ф�
 SNAP_TOTAL_MB = 60      # загальний ліміт папки знімків
 
 
+def _file_rev(path):
+    """Версія файлу для optimistic-lock: mtime + size."""
+    try:
+        st = os.stat(path)
+        return "%d-%d" % (int(st.st_mtime), int(st.st_size))
+    except OSError:
+        return "0-0"
+
+
 def _snapshot_before_save(path, tag):
     """Копія файлу перед перезаписом: не частіше 3 хв, максимум 20 на файл."""
     try:
@@ -158,9 +256,9 @@ def _snapshot_before_save(path, tag):
             return
         _SNAP_LAST[tag] = now
         os.makedirs(BACKUP_DIR, exist_ok=True)
-        nm = "%s_%s.json" % (tag, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        nm = "snap_%s_%s.json" % (tag, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
         shutil.copy2(path, os.path.join(BACKUP_DIR, nm))
-        olds = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith(tag + "_2"))
+        olds = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("snap_" + tag + "_"))
         for f in olds[:-SNAP_KEEP]:
             try:
                 os.remove(os.path.join(BACKUP_DIR, f))
@@ -168,7 +266,7 @@ def _snapshot_before_save(path, tag):
                 pass
         # загальний ліміт папки
         files = [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR)
-                 if "_2" in f and f.endswith(".json")]
+                 if f.startswith("snap_") and f.endswith(".json")]
         total = sum(os.path.getsize(x) for x in files if os.path.exists(x))
         if total > SNAP_TOTAL_MB * 1024 * 1024:
             for x in sorted(files, key=lambda z: os.path.getmtime(z))[:-SNAP_KEEP]:
@@ -357,7 +455,7 @@ def _fee_pct_of(rec, default=None):
     if raw not in (None, ""):
         try:
             v = float(raw)
-            if 1.0 < v <= 100.0:
+            if v >= 1.0 and v <= 100.0:
                 v /= 100.0
             if 0.0 <= v <= 1.0:
                 return v
@@ -485,7 +583,7 @@ def _clean_ed(data):
         })
     # нові записи — зверху (імпорт історичних даних ішов за спаданням дат)
     out.sort(key=lambda r: (str(r.get("date") or ""),
-                            int(str(r.get("id") or 0)[:18] or 0)), reverse=True)
+                            _id_sort_key(r)), reverse=True)
     return out
 
 
@@ -643,12 +741,13 @@ def _vault_decrypt(value):
         return s
     key = _vault_key()
     if not key:
-        return ""
+        return None
     try:
         from cryptography.fernet import Fernet
         return Fernet(key).decrypt(s[len(_VAULT_PREFIX):].encode()).decode("utf-8")
     except Exception:
-        return ""
+        # ключ неправильний/пошкоджений: повертаємо None, щоб НЕ затерти шифротекст
+        return None
 
 
 # ─────────────────────────────────────────────────
@@ -722,7 +821,7 @@ def _recovery_generate(count=8):
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     codes, hashes = [], []
     for _ in range(count):
-        raw = "".join(random.choice(alphabet) for _ in range(8))
+        raw = "".join(_secrets.choice(alphabet) for _ in range(8))
         code = raw[:4] + "-" + raw[4:]
         codes.append(code)
         hashes.append(_recovery_hash(code))
@@ -1075,6 +1174,13 @@ def _classify_mail(sender, subject, body):
                  "sent you a message", "new chat", "повідомлення", "написав",
                  "написала", "новое сообщение", "chat")
 
+    # Покупки самого продавця (Eldorado "Your new order" / "You bought from…")
+    # — не додаємо в трекер замовлень: це видатки, а не продаж.
+    buyer_words = ("you bought from", "you bought ", "we collected your payment",
+                   "your order is ready", "a seller on eldorado")
+    if any(w in text[:1600] for w in buyer_words):
+        return "status", platform
+
     # статусні листи ("order marked as Received", "funds released", "payout")
     # — це НЕ нова покупка і НЕ повідомлення: не сповіщаємо взагалі
     status_words = ("marked as", "is now", "has been marked", "status changed",
@@ -1115,6 +1221,7 @@ def _parse_order_fields(body):
         out["orderId"] = m.group(1)
     body_s = body or ""
     pats = [
+        r"amount\s*sold\s*[:\-]?\s*\*?\s*(?:\$|USD|EUR|€)?\s*(\d+(?:[.,]\d{1,2})?)",
         r"(?:order\s*price|order\s*total|total|amount|sum|сума)\s*[:\-]?\s*"
         r"(?:\$|USD|EUR|€)?\s*(\d+(?:[.,]\d{1,2})?)",
         r"(\d+(?:[.,]\d{1,2})?)\s*(?:USD|EUR|€|\$)",
@@ -1282,9 +1389,9 @@ LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in · Ledger</title>
 <link rel="icon" href="/ledger.svg?v=2" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="32x32" href="/app-icon-32-v5.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/app-icon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-32-v5.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180-v5.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png">
 <link rel="shortcut icon" href="/favicon-v5.ico">
 <style>
 :root{--bg:#0b0c0e;--card:#111214;--brd:#26282c;--tx:#edeef0;--mu:#8a8f98;--a1:#edeef0}
@@ -1316,7 +1423,7 @@ button:disabled{opacity:.55;cursor:default}
 </style></head><body>
 <form class="box" onsubmit="return go(event)">
   <div class="brand">
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="5" fill="#0E1014" stroke="#3A404B"/><path d="M5.2 5.2 H18.8 L5.2 18.8 Z" fill="#E9EDF4"/><path d="M18.8 5.2 L18.8 18.8 L5.2 18.8 Z" fill="#A9B4C6"/><line x1="3.6" y1="20.4" x2="20.4" y2="3.6" stroke="#0E1014" stroke-width="1.9"/></svg>
+    <img src="/app-icon-192.png" width="18" height="18" style="border-radius:5px;flex:none" alt="Ledger">
     <b>Ledger</b>
   </div>
   <h1 id="t1">Sign in</h1>
@@ -1416,6 +1523,36 @@ async function recoverPw(){
   }catch(e){ alert(x.net + e.message); }
 }
 </script></body></html>"""
+
+
+def _login_html():
+    """Login page: Ledger for local, Ledger+ for hosted instances."""
+    import base64 as _b64
+    try:
+        with open(os.path.join(str(_ASSETS_DIR), "ledger-192.png"), "rb") as _fh:
+            _uri = "data:image/png;base64," + _b64.b64encode(_fh.read()).decode("ascii")
+        _img = ('<img src="' + _uri + '" width="20" height="20" '
+                'style="border-radius:5px;flex:none" alt="Ledger">')
+        h = LOGIN_HTML.replace(
+            '<img src="/app-icon-192.png" width="18" height="18" style="border-radius:5px;flex:none" alt="Ledger">',
+            _img)
+    except Exception:
+        h = LOGIN_HTML
+    if not PLUS_MODE:
+        return h
+    # icon stays the base mark; the wordmark + HOSTED badge carry the Plus identity
+    h = h.replace("<title>Sign in · Ledger</title>", "<title>Sign in · Ledger+</title>")
+    for _href in ("/app-icon-32.png", "/app-icon.svg", "/app-icon-192.png",
+                  "/app-icon-180.png", "/favicon-v5.ico", "/favicon-32-v5.png"):
+        h = h.replace('href="' + _href + '"', 'href="' + _href + '?v=8"')
+    h = h.replace("'Вхід · Ledger'", "'Вхід · Ledger+'")
+    h = h.replace("'Sign in · Ledger'", "'Sign in · Ledger+'")
+    h = h.replace("'Вход · Ledger'", "'Вход · Ledger+'")
+    h = h.replace("<b>Ledger</b>",
+                  "<b>Ledger<span style=\"color:#7ad3a1\">+</span></b>"
+                  "<span style=\"margin-left:8px;padding:2px 7px;border:1px solid #2f6b4f;"
+                  "border-radius:999px;color:#7ad3a1;font-size:9px;letter-spacing:.1em\">HOSTED 24/7</span>")
+    return h
 
 
 # ─────────────────────────────────────────────────
@@ -1702,13 +1839,30 @@ def _agent_watchdog_loop():
 
 
 def _watchdog_check(url=None):
-    """Чи відповідає сайт через Caddy (локально, без перевірки сертифіката)."""
+    """Чи відповідає сайт через Caddy.
+
+    TLS перевіряється завжди, крім локальних/приватних адрес (там зазвичай
+    самопідписаний сертифікат Caddy). Health-проба не передає даних, але
+    вимкнена перевірка дозволяла MITM приглушити алерти про падіння.
+    """
     import ssl
     url = (url or os.environ.get("GT_WATCHDOG_URL")
            or os.environ.get("GT_HEALTH_URL", "http://127.0.0.1:8766/api/health"))
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        _host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except Exception:
+        _host = ""
+    _local = (_host == "localhost")
+    try:
+        _ip = ipaddress.ip_address(_host)
+        _local = bool(_ip.is_loopback or _ip.is_private)
+    except ValueError:
+        pass
+    if _local:
+        # локальний/приватний вузол: сертифікат майже завжди самопідписаний
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     try:
         with urllib.request.urlopen(url, timeout=8, context=ctx) as r:
             return r.status == 200
@@ -1814,33 +1968,51 @@ def _tg_bot_loop():
 # 📦 СКЛАД: куплені акаунти → продаж (реальна маржа)
 # ─────────────────────────────────────────────────
 _inventory = []
-_inv_lock = threading.Lock()
+_inv_lock = threading.RLock()
 INV_STATUSES = ("in_stock", "sold", "written_off")
 
 
 def _inv_load():
     global _inventory
-    d = _read_json(INVENTORY_FILE, [])
-    _inventory = d if isinstance(d, list) else []
-    for x in _inventory:
-        if isinstance(x, dict) and x.get("account"):
-            x["account"] = _vault_decrypt(x.get("account"))
+    with _inv_lock:
+        d = _read_json(INVENTORY_FILE, [])
+        _inventory = d if isinstance(d, list) else []
+        for x in _inventory:
+            if isinstance(x, dict) and x.get("account"):
+                plain = _vault_decrypt(x.get("account"))
+                if plain is not None:
+                    x["account"] = plain
+
+
+INV_LIMIT = 5000
 
 
 def _inv_save():
+    """Запис складу. Піднімає виняток, якщо зберегти не вдалось (щоб не було тихої втрати)."""
+    with _inv_lock:
+        items = list(_inventory)
+        if len(items) > INV_LIMIT:
+            print("  ⚠ Stock: %d записів, зберігаю останні %d" % (len(items), INV_LIMIT), flush=True)
+            items = items[-INV_LIMIT:]
+        enc = _vault_enabled()
+        data = []
+        for x in items:
+            y = dict(x)
+            if enc and y.get("account") and not str(y.get("account")).startswith(_VAULT_PREFIX):
+                y["account"] = _vault_encrypt(y.get("account"))
+            data.append(y)
+        _atomic_dump(INVENTORY_FILE, data)
+        return True
+
+
+def _inv_save_http(handler):
+    """Зберегти склад для HTTP-обробника: на помилку — 500, без тихого ok:true."""
     try:
-        with _inv_lock:
-            data = _inventory[-2000:]
-            if _vault_enabled():
-                data = []
-                for x in _inventory[-2000:]:
-                    y = dict(x)
-                    if y.get("account") and not str(y.get("account")).startswith(_VAULT_PREFIX):
-                        y["account"] = _vault_encrypt(y.get("account"))
-                    data.append(y)
-            _atomic_dump(INVENTORY_FILE, data)
+        _inv_save()
+        return True
     except Exception as e:
-        print(f"  ⚠ Stock: {e}", flush=True)
+        handler._json({"ok": False, "error": "не вдалось зберегти склад: %s" % str(e)[:120]}, code=500)
+        return False
 
 
 def _inv_clean(items):
@@ -1872,6 +2044,7 @@ def _inv_clean(items):
             "title": title, "game": str(r.get("game") or "")[:60],
             "cost": cost, "source": str(r.get("source") or "")[:60],
             "status": status, "sale_id": r.get("sale_id") or "",
+            "sold_at": int(r.get("sold_at") or 0),
             "note": str(r.get("note") or "")[:300],
             "account": str(r.get("account") or "")[:4000],
             "ts": int(r.get("ts") or time.time()),
@@ -1940,7 +2113,7 @@ def inventory_data():
 
 
 def _cashflow_data():
-    items = _read_json(CASHFLOW_FILE, []) or []
+    items = _read_json_strict(CASHFLOW_FILE, []) or []
     if not isinstance(items, list):
         items = []
     items = [x for x in items if isinstance(x, dict)][:5000]
@@ -1961,10 +2134,21 @@ def _cashflow_data():
         except (TypeError, ValueError):
             pass
     if changed:
-        try:
-            _atomic_dump(CASHFLOW_FILE, items)
-        except Exception:
-            pass
+        with _WRITE_LOCK:
+            fresh = _read_json_strict(CASHFLOW_FILE, []) or []
+            if isinstance(fresh, list):
+                for x in fresh:
+                    if not isinstance(x, dict):
+                        continue
+                    if (str(x.get("status") or "hold") == "hold"
+                            and str(x.get("availableDate") or "")[:10]
+                            and str(x.get("availableDate") or "")[:10] <= today):
+                        x["status"] = "available"
+                try:
+                    _atomic_dump(CASHFLOW_FILE, fresh)
+                except Exception:
+                    pass
+                items = fresh
     return {"ok": True, "items": items,
             "totals": {k: round(v, 2) for k, v in totals.items()},
             "all": round(sum(totals.values()), 2)}
@@ -2093,14 +2277,58 @@ def _imported_mark(ids):
         _imported_save()
 
 
+def _pl_order_exists(item):
+    """Чи це замовлення вже є в P&L (за orderId)."""
+    oid = str(item.get("orderId") or "").strip()
+    if not oid:
+        return False
+    try:
+        rows = _read_json(PL_FILE, [])
+    except Exception:
+        return False
+    if not isinstance(rows, list):
+        return False
+    return any(str(r.get("orderId") or "").strip() == oid for r in rows)
+
+
+def _mailq_drop_known():
+    """Прибрати з черги те, що вже імпортовано або вже є в P&L."""
+    dropped = []
+    with _mail_q_lock:
+        keep = []
+        for x in _mail_queue:
+            iid = str(x.get("id") or "")
+            if iid and iid in _imported_ids:
+                dropped.append(iid)
+                continue
+            if _pl_order_exists(x):
+                if iid:
+                    dropped.append(iid)
+                continue
+            keep.append(x)
+        if len(keep) != len(_mail_queue):
+            _mail_queue[:] = keep
+            _atomic_dump(MAIL_QUEUE_FILE, _mail_queue[-200:])
+    if dropped:
+        _imported_mark(dropped)
+
+
 def _imported_seed():
     """Усе, що вже в черзі, вважаємо імпортованим: видалене не повертається."""
     _mailq_load()
     _imported_load()
+    _mailq_drop_known()
     _imported_mark([x.get("id") for x in (_mail_queue or []) if x.get("id")])
 
 
 def _mailq_add(item):
+    iid = str(item.get("id") or "")
+    if iid and iid in _imported_ids:
+        return False
+    if _pl_order_exists(item):
+        if iid:
+            _imported_mark([iid])
+        return False
     with _mail_q_lock:
         if not _mail_queue:
             _mailq_load()
@@ -2571,10 +2799,12 @@ def _archive_backup():
         os.makedirs(adir, exist_ok=True)
         name = f"gt_data_{datetime.datetime.now().strftime('%Y-%m-%d')}.tar.gz"
         path = os.path.join(adir, name)
-        files = [f for f in (PL_FILE, ED_FILE, GOAL_FILE, SETTINGS_FILE, AUDIT_FILE) if os.path.exists(f)]
-        with tarfile.open(path, "w:gz") as tar:
+        files = [f for f in (PL_FILE, ED_FILE, GOAL_FILE, SETTINGS_FILE, INVENTORY_FILE, CASHFLOW_FILE) if os.path.exists(f)]
+        tmp = path + ".tmp"
+        with tarfile.open(tmp, "w:gz") as tar:
             for f in files:
                 tar.add(f, arcname=os.path.basename(f))
+        os.replace(tmp, path)
         keep = sorted(f for f in os.listdir(adir) if f.startswith("gt_data_"))
         for old in keep[:-14]:
             try:
@@ -4476,6 +4706,9 @@ def _verify_backup_zip(raw, password=""):
     raw = _decrypt_backup(raw, password)
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            _total = sum(i.file_size for i in z.infolist())
+            if _total > 80 * 1024 * 1024:
+                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
             names = set(z.namelist())
             if "manifest.json" not in names:
                 return {"ok": False, "error": "manifest.json відсутній"}
@@ -4501,6 +4734,9 @@ def _restore_test_backup(raw, password=""):
     tmp = tempfile.mkdtemp(prefix="ledger_restore_")
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            _total = sum(i.file_size for i in z.infolist())
+            if _total > 80 * 1024 * 1024:
+                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
             names = set(z.namelist())
             manifest = json.loads(z.read("manifest.json").decode("utf-8")) if "manifest.json" in names else {}
             allowed = {".gt_pl.json", ".gt_eldorado.json", ".gt_goal.json",
@@ -5282,6 +5518,8 @@ _ICON_FILE_MAP = {
 
 
 def _brand_stem():
+    if PLUS_MODE:
+        return "ledger-plus"
     _st = _read_json(SETTINGS_FILE, {}) or {}
     return "ledger-plus" if (os.environ.get("GT_PAID") == "1" or bool(_st.get("paid_mode"))) else "ledger"
 
@@ -5641,6 +5879,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return str(m.get("role")) if m else "guest"
 
     def _role_gate(self):
+        _p0 = self.path.split("?")[0]
+        if _p0.startswith("/api/license/admin/") and _admin_token_ok(self.headers.get("X-Admin-Token")):
+            return True
         p = self.path.split("?")[0]
         # Collector agent authenticates with X-GT-TOKEN only (no browser session).
         if ((p.startswith("/api/taobao") or p.startswith("/api/secrets/"))
@@ -5905,6 +6146,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
               or p.startswith("/app-icon") or p == "/manifest.json"
               or p in _ICON_ALIASES):
             pass  # admin token / public icons and manifest
+        elif AUTH_MODE != "off" and not self._device_ok() and self._rate_limited():
+            self._send(429, "text/plain", b"429 Too Many Requests")
+            return
         elif AUTH_MODE != "off" and not self._device_ok() and not self._basic_ok_quiet():
             if (self.headers.get("Authorization") or "").strip():
                 self._note_auth_fail()
@@ -5912,10 +6156,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self._send(429, "text/plain", b"429 Too Many Requests")
                     return
             if p == "/login":
-                self._send(200, "text/html", LOGIN_HTML.encode("utf-8"))
+                self._send(200, "text/html", _login_html().encode("utf-8"),
+                           extra={"Cache-Control": "no-store, max-age=0"})
                 return
             if not p.startswith("/api/"):
-                self._send(200, "text/html", LOGIN_HTML.encode("utf-8"))
+                self._send(200, "text/html", _login_html().encode("utf-8"),
+                           extra={"Cache-Control": "no-store, max-age=0"})
                 return
             # API без входу → 401 (JS на сторінці входу його не викликає)
             self._send(401, "application/json", b'{"ok":false,"error":"auth required"}')
@@ -5931,7 +6177,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cookie = f"gt_csrf={token}; Path=/; SameSite=Strict"
             if self._is_https():
                 cookie += "; Secure"
-            self._send(200, "text/html", Handler.html_bytes, extra={"Set-Cookie": cookie})
+            self._send(200, "text/html", Handler.html_bytes,
+                       extra={"Set-Cookie": cookie, "Cache-Control": "no-store, max-age=0"})
         elif p == "/manifest.json":
             _nm, _letter, _tag = _app_brand()
             manifest = {
@@ -5944,11 +6191,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "background_color": "#0d1017",
                 "theme_color": "#0d1017",
                 "icons": [
-                    {"src": "/app-icon-192-v5.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-                    {"src": "/app-icon-512-v5.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                    {"src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                    {"src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
                     {"src": "/app-icon-maskable-192-v6.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
                     {"src": "/app-icon-maskable-512-v6.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-                    {"src": "/app-icon-v5.svg", "sizes": "any", "type": "image/svg+xml"},
+                    {"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml"},
                 ],
             }
             self._send(200, "application/json", json.dumps(manifest))
@@ -5961,25 +6208,23 @@ self.addEventListener('fetch', e => {});
 self.addEventListener('push', e => {
   const d = e.data ? e.data.json() : {};
   e.waitUntil(self.registration.showNotification(d.title||'GameTracker', {
-    body: d.body||'', icon: '/app-icon-192-v5.png', badge: '/app-icon-32-v5.png', vibrate: [200,100,200]
+    body: d.body||'', icon: '/app-icon-192.png', badge: '/app-icon-32.png', vibrate: [200,100,200]
   }));
 });
 self.addEventListener('notificationclick', e => { e.notification.close(); clients.openWindow('/'); });
 """
             self._send(200, "application/javascript", sw)
         elif p == "/brand-icon.png":
-            _f = os.path.join(str(_ASSETS_DIR), "ledger-192.png")
+            _f = os.path.join(str(_ASSETS_DIR), _brand_stem() + "-192.png")
             if not os.path.exists(_f):
                 self._send(404, "text/plain", b"404"); return
             with open(_f, "rb") as _fh:
                 _data = _fh.read()
-            self._send(200, "image/png", _data, extra={"Cache-Control": "public, max-age=300"})
+            self._send(200, "image/png", _data, extra={"Cache-Control": "no-store"})
         elif p in ("/app-icon.svg", "/app-icon-32.png", "/app-icon-180.png",
                      "/app-icon-192.png", "/app-icon-512.png"):
             _nm, _letter, _tag = _app_brand()
-            _st = _read_json(SETTINGS_FILE, {}) or {}
-            _paid = (os.environ.get("GT_PAID") == "1") or bool(_st.get("paid_mode"))
-            _stem = "ledger-plus" if _paid else "ledger"
+            _stem = _brand_stem()
             if p == "/app-icon.svg":
                 _f = os.path.join(str(_ASSETS_DIR), f"{_stem}.svg")
                 _ct = "image/svg+xml"
@@ -6057,7 +6302,13 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             else:
                 with open(_f, "rb") as _fh:
                     _data = _fh.read()
-                _ct = "image/png" if _f.endswith(".png") else "text/html; charset=utf-8"
+                _ext = _f.lower().rsplit(".", 1)[-1] if "." in _f else ""
+                _ct = {
+                    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                    "svg": "image/svg+xml", "pdf": "application/pdf",
+                    "md": "text/markdown; charset=utf-8", "txt": "text/plain; charset=utf-8",
+                    "html": "text/html; charset=utf-8", "cer": "application/x-x509-ca-cert",
+                }.get(_ext, "application/octet-stream")
                 self._send(200, _ct, _data)
         elif p.startswith("/logo/") and p.endswith(".png"):
             nm = p[6:-4]
@@ -6213,9 +6464,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         elif p == "/api/backup/export":
             try:
                 data, _manifest = _build_backup_zip()
+                _st_exp = _read_json(SETTINGS_FILE, {}) or {}
+                _ext = ".zip"
+                if bool(_st_exp.get("backup_encrypt", True)):
+                    data = _encrypt_backup(data, _ensure_backup_password())
+                    _ext = ".zip.enc"
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, code=500); return
-            name = f"game_tracker_backup_{datetime.datetime.now().strftime('%Y-%m-%d_%H%M')}.zip"
+            name = ("game_tracker_backup_%s%s"
+                    % (datetime.datetime.now().strftime('%Y-%m-%d_%H%M'), locals().get("_ext", ".zip")))
             self._send(200, "application/zip", data,
                        extra={"Content-Disposition": f'attachment; filename="{name}"',
                               # явна відповідь-попередження: чутливі дані не вивезено
@@ -6239,7 +6496,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                 self._json({"ok": False, "error": "P&L має бути списком", "purchases": []},
                            code=500)
                 return
-            self._json({"ok": True, "purchases": data})
+            self._json({"ok": True, "purchases": data, "rev": _file_rev(PL_FILE)})
         elif p == "/api/eldorado":
             try:
                 data = _read_json_strict(ED_FILE, [])
@@ -6253,7 +6510,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             # нові — зверху (історичний імпорт ішов у зворотному порядку)
             sales = sorted(sales, key=lambda r: (str(r.get("date") or ""),
                                                  str(r.get("id") or "")), reverse=True)
-            self._json({"ok": True, "sales": sales})
+            self._json({"ok": True, "sales": sales, "rev": _file_rev(ED_FILE)})
         elif p == "/api/update/check":
             try:
                 req = urllib.request.Request(
@@ -6554,6 +6811,9 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                     _taobao["agent_seen"] = now_ts
                     _taobao_save()
             _td = taobao_data()
+            _td["games"] = _taobao_games_list()
+            _td["scan_games"] = list(_taobao.get("scan_games") or [])
+            _td["scan"] = list(_taobao.get("scan") or [])
             _cr = _taobao.get("cookie_request") or {}
             if _cr and time.time() - int(_cr.get("ts") or 0) < 180:
                 _td["cookie_request"] = _cr
@@ -6709,6 +6969,10 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             tries = int(sec.get("recovery_tries") or 0)
         except Exception:
             exp, tries = 0, 99
+        if tries >= 10:
+            self._json({"ok": False, "error_code": "too_many_attempts",
+                        "error": "Too many recovery attempts"}, code=429)
+            return
         want = hmac.new(_csrf_key(), ("recovery|" + email + "|" + code + "|" + str(exp)).encode("utf-8"), "sha256").hexdigest()
         code_ok = (exp >= now and
                    hmac.compare_digest(want, str(sec.get("recovery_code_hash") or "")))
@@ -7512,6 +7776,28 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         if self.path == "/api/platforms/refresh":
             self._json({"ok": True, **platforms_data(force=True)})
             return
+        if self.path == "/api/taobao/games":
+            try:
+                act = str((body or {}).get("action") or "add")
+                name = str((body or {}).get("name") or "").strip()[:60]
+                query = str((body or {}).get("query") or "").strip()[:120]
+                cur = _taobao_custom_games()
+                if act == "add":
+                    if not name or not query:
+                        self._json({"ok": False, "error": "потрібні name і query"}, code=400)
+                        return
+                    cur = [x for x in cur if str((x or {}).get("name") or "") != name]
+                    cur.append({"name": name, "query": query})
+                elif act in ("remove", "delete"):
+                    cur = [x for x in cur if str((x or {}).get("name") or "") != name]
+                else:
+                    self._json({"ok": False, "error": "невідома дія"}, code=400)
+                    return
+                _atomic_dump(GAMES_FILE, cur)
+                self._json({"ok": True, "games": _taobao_games_list()})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)[:120]}, code=500)
+            return
         if self.path == "/api/taobao/request":
             now = time.time()
             last = int(_taobao.get("last_run") or 0)
@@ -7521,12 +7807,16 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                             "message": "наступний збір через %d хв" % (left // 60)},
                            code=429)
                 return
+            _sel = body.get("games")
+            _scan, _used = _taobao_scan(_sel if isinstance(_sel, list) else None)
+            _taobao["scan"] = _scan
+            _taobao["scan_games"] = _used
             _taobao["request"] = int(now)
             _taobao_save()
             seen = int(_taobao.get("agent_seen") or 0)
             online = bool(seen and (now - seen) < 45)
             if online:
-                msg = "запит надіслано — агент онлайн (був на звʼязку %d с тому), почне за ~20 с" % int(now - seen)
+                msg = "запит надіслано (%d категорій, %d ігор) — агент онлайн, почне за ~20 с" % (len(_scan), len(_used))
             else:
                 msg = ("⚠ агент не підключений (немає звʼязку). "
                        "Запустіть taobao_agent.bat і натисніть ще раз")
@@ -7583,7 +7873,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                         if fee_raw:
                             try:
                                 fee_pct = float(fee_raw)
-                                if fee_pct > 1:
+                                if fee_pct >= 1:
                                     fee_pct /= 100.0
                                 fee_pct = max(0.0, min(1.0, fee_pct))
                             except ValueError:
@@ -7663,7 +7953,10 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                 "title": random.choice(games) + " starter", "game": "Demo",
                                 "cost": round(random.uniform(3, 15), 2), "source": "Demo",
                                 "status": "in_stock", "account": "login: demo\npass: demo"})
-                _atomic_dump(INVENTORY_FILE, inv)
+                with _inv_lock:
+                    _inventory.clear()
+                    _inventory.extend(_inv_clean(inv))
+                _inv_save()
                 self._json({"ok": True, "purchases": len(pl), "inventory": len(inv)})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, code=500)
@@ -7672,7 +7965,9 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             try:
                 _atomic_dump(PL_FILE, [])
                 _atomic_dump(ED_FILE, [])
-                _atomic_dump(INVENTORY_FILE, [])
+                with _inv_lock:
+                    _inventory.clear()
+                _inv_save()
                 self._json({"ok": True})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, code=500)
@@ -7824,6 +8119,16 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         if self.path == "/api/inventory/save":
             try:
                 data = _inv_clean(body.get("items"))
+                # зберігаємо секрети/службові поля, яких немає у клієнтській формі
+                with _inv_lock:
+                    _old = {str((x or {}).get("id")): x for x in list(_inventory) if isinstance(x, dict)}
+                for rec in data:
+                    prev = _old.get(str(rec.get("id")) or "")
+                    if not prev:
+                        continue
+                    for k in ("account", "sold_at", "sale_id"):
+                        if not rec.get(k) and prev.get(k):
+                            rec[k] = prev.get(k)
                 # порожній POST не має стирати склад у manager'а (як у P&L).
                 if not data and self._role() != "owner":
                     old_items = _read_json(INVENTORY_FILE, []) or []
@@ -7831,11 +8136,12 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                         self._json({"ok": False, "error":
                                     "очищення складу — лише owner"}, code=403)
                         return
-                global _inventory
                 with _inv_lock:
-                    _inventory = data
-                _inv_save()
-                self._json({"ok": True, "count": len(data)})
+                    _inventory.clear()
+                    _inventory.extend(data)
+                if not _inv_save_http(self):
+                    return
+                self._json({"ok": True, "count": len(data), "rev": _file_rev(PL_FILE)})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -7907,10 +8213,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             return
         if self.path == "/api/inventory/add":
             try:
+                _inv_load()
                 rec = _inv_clean([body])[0]
                 with _inv_lock:
+                    if len(_inventory) >= INV_LIMIT:
+                        self._json({"ok": False, "error": "склад заповнений (%d)" % INV_LIMIT}, code=400)
+                        return
                     _inventory.append(rec)
-                _inv_save()
+                if not _inv_save_http(self):
+                    return
                 _audit("inventory.add", id=rec.get("id"), title=rec.get("title"), cost=rec.get("cost"))
                 self._json({"ok": True, "item": rec})
             except ValueError as e:
@@ -7922,27 +8233,32 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             if status not in INV_STATUSES:
                 self._json({"ok": False, "error": "невірний статус"}, code=400)
                 return
-            _inv_load()
-            item = next((x for x in _inventory if x.get("id") == iid), None)
-            if not item:
-                self._json({"ok": False, "error": "запис не знайдено"}, code=404)
+            with _inv_lock:
+                _inv_load()
+                item = next((x for x in _inventory if x.get("id") == iid), None)
+                if not item:
+                    self._json({"ok": False, "error": "запис не знайдено"}, code=404)
+                    return
+                item["status"] = status
+                if status == "sold" and not item.get("sold_at"):
+                    item["sold_at"] = int(time.time())
+                if body.get("sale_id"):
+                    item["sale_id"] = body.get("sale_id")
+                public = _inv_public(item)
+            if not _inv_save_http(self):
                 return
-            item["status"] = status
-            if status == "sold" and not item.get("sold_at"):
-                item["sold_at"] = int(time.time())
-            if body.get("sale_id"):
-                item["sale_id"] = body.get("sale_id")
-            _inv_save()
             _audit("inventory.status", id=iid, status=status)
-            self._json({"ok": True, "item": item})
+            self._json({"ok": True, "item": public})
             return
         if self.path == "/api/inventory/delete":
             iid = str(body.get("id") or "")
+            _inv_load()
             with _inv_lock:
                 n = len(_inventory)
                 _inventory[:] = [x for x in _inventory if x.get("id") != iid]
                 removed = n - len(_inventory)
-            _inv_save()
+            if not _inv_save_http(self):
+                return
             _audit("inventory.delete", id=iid, removed=removed)
             self._json({"ok": True, "removed": removed})
             return
@@ -8119,10 +8435,16 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                     "Для навмисного очищення надішліть force:true"},
                                    code=409)
                         return
+                _rev = str(body.get("rev") or "").strip()
+                if _rev and _rev != _file_rev(PL_FILE):
+                    self._json({"ok": False, "stale": True,
+                                "error": "дані змінилися на іншому пристрої — перезавантажте"},
+                               code=409)
+                    return
                 _snapshot_before_save(PL_FILE, "gt_pl")
                 _atomic_dump(PL_FILE, data)
                 _audit("deals.save", count=len(data))
-                self._json({"ok": True, "count": len(data)})
+                self._json({"ok": True, "count": len(data), "rev": _file_rev(PL_FILE)})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -8143,10 +8465,16 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                     "Для навмисного очищення надішліть force:true"},
                                    code=409)
                         return
+                _rev = str(body.get("rev") or "").strip()
+                if _rev and _rev != _file_rev(ED_FILE):
+                    self._json({"ok": False, "stale": True,
+                                "error": "дані змінилися на іншому пристрої — перезавантажте"},
+                               code=409)
+                    return
                 _snapshot_before_save(ED_FILE, "gt_eldorado")
                 _atomic_dump(ED_FILE, data)
                 _audit("eldorado.save", count=len(data))
-                self._json({"ok": True, "count": len(data)})
+                self._json({"ok": True, "count": len(data), "rev": _file_rev(ED_FILE)})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -8169,7 +8497,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             if code != 304:
                 # для бінарних типів charset не потрібен
                 bin_type = ct.startswith(("image/", "font/", "application/zip",
-                                          "application/octet-stream", "application/x-icon"))
+                                          "application/octet-stream", "application/x-icon",
+                                          "application/pdf", "application/x-x509-ca-cert"))
                 if bin_type or "charset=" in ct.lower():
                     self.send_header("Content-Type", ct)
                 else:
@@ -8228,21 +8557,35 @@ def _render_html():
                 "поклади його поруч із game_tracker.py</p>")
     _st = _read_json(SETTINGS_FILE, {}) or {}
     _lang = str(_st.get("lang") or "en")
-    return ui.render_html(payload, _license_paid(), _lang)
+    _html = ui.render_html(payload, _license_paid(), _lang, hosted=PLUS_MODE)
+    try:
+        _bp = os.path.join(str(_ASSETS_DIR), _brand_stem() + "-192.png")
+        if os.path.exists(_bp):
+            with open(_bp, "rb") as _bfh:
+                _html = _html.replace("__BRANDICON__", "data:image/png;base64," + base64.b64encode(_bfh.read()).decode("ascii"))
+    except Exception:
+        pass
+    return _html
+
+
+_IID_CACHE = {"v": ""}
 
 
 def _instance_id():
-    st = _read_json(SETTINGS_FILE, {}) or {}
-    iid = str(st.get("instance_id") or "").strip()
-    if iid:
+    if _IID_CACHE["v"]:
+        return _IID_CACHE["v"]
+    with _WRITE_LOCK:
+        st = _read_json(SETTINGS_FILE, {}) or {}
+        iid = str(st.get("instance_id") or "").strip()
+        if not iid:
+            iid = os.urandom(12).hex()
+            st["instance_id"] = iid
+            try:
+                _atomic_dump(SETTINGS_FILE, st)
+            except Exception:
+                pass
+        _IID_CACHE["v"] = iid
         return iid
-    iid = os.urandom(12).hex()
-    try:
-        st["instance_id"] = iid
-        _atomic_dump(SETTINGS_FILE, st)
-    except Exception:
-        pass
-    return iid
 
 
 def _license_private():
@@ -9571,6 +9914,7 @@ def main():
 
     _load_file_cache()
     _load_sup_cache()
+    _inv_load()
     _load_gmail_state()
     try:
         if _supplier_cache:

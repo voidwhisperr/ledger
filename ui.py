@@ -7,6 +7,9 @@ HTML-шаблон дашборда (винесено з game_tracker.py).
 ззовні: __FEE_CONFIG__ (комісії з Python, щоб не дублювати їх у JS).
 """
 
+import base64
+from pathlib import Path
+
 HTML = r"""<!DOCTYPE html>
 <html lang="uk">
 <head>
@@ -19,14 +22,14 @@ HTML = r"""<!DOCTYPE html>
 <meta name="theme-color" content="#0d1017">
 <script>window.__pwaEarly=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaEarly=e;});</script>
 <link rel="manifest" href="/manifest.json?v=5">
-<link rel="icon" href="/app-icon-32-v5.png" sizes="32x32">
-<link rel="icon" type="image/svg+xml" href="/app-icon-v5.svg">
-<link rel="icon" type="image/png" sizes="192x192" href="/app-icon-192-v5.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180-v5.png">
-<link rel="apple-touch-icon-precomposed" sizes="180x180" href="/app-icon-180-v5.png">
-<link rel="shortcut icon" href="/favicon-v5.ico">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-32-v5.png">
-<link rel="mask-icon" href="/app-icon-v5.svg" color="#7ad3a1">
+<link rel="icon" href="/app-icon-32.png?v=8" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="/app-icon.svg?v=8">
+<link rel="icon" type="image/png" sizes="192x192" href="/app-icon-192.png?v=8">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=8">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="/app-icon-180.png?v=8">
+<link rel="shortcut icon" href="/favicon-v5.ico?v=8">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-32-v5.png?v=8">
+<link rel="mask-icon" href="/app-icon.svg?v=8" color="#7ad3a1">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* ═══════════════════════════════════════════════════════════════
@@ -590,8 +593,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 <div class="w">
 <header>
   <div class="logo">
-    <img id="brandMark" src="/brand-icon.png" width="50" height="50" style="border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)" alt="Ledger">
-    <h1 id="hdrTitle"><span id="hdrName">Ledger</span><span id="planBadge" style="display:none">+</span><span data-i18n="hdr.sub">УГОДИ · КАНАЛИ · ПОШТА</span></h1>
+    <img id="brandMark" src="/app-icon-192.png" width="50" height="50" style="border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)" alt="Ledger">
+    <h1 id="hdrTitle"><span id="hdrName">Ledger</span><span id="planBadge" style="display:none">+</span><span data-i18n="hdr.sub">УГОДИ · СКЛАД · АНАЛІТИКА</span></h1>
   </div>
   <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">
     <button class="langbtn" id="langUk" onclick="setLang('uk')" title="Українська">UA</button>
@@ -1074,6 +1077,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div data-i18n="tb.d1" style="margin-top:8px">Збирається колектором на вашому ПК. Агент працює у фоні (автозапуск при вході в Windows) і сам відкриває вікно браузера, якщо його немає. Капчу проходите ви — колектор чекає. Ціни в юанях, нижче — орієнтовний долар.</div>
       <div data-i18n="tb.d2" style="margin-top:6px">Мітки: натисніть 💳 біля лота, якщо там оплата карткою, і 🎛 — скільки варіантів акаунтів. Taobao часто блокує автоматичне читання сторінок лотів, тому ручна мітка — найнадійніше.</div>
       <div data-i18n="tb.need" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--brd);color:var(--tx)">Щоб збір запрацював, потрібно: 1) агент збору на вашому ПК (окремий файл, запускається разом із Windows); 2) акаунт Taobao; 3) один раз увійти в браузері агента — сканування QR-коду з телефона; 4) капчу при першому запиті проходите ви вручну. Після цього лоти оновлюються у фоні, а ви бачите ціни тут.</div>
+      <div data-i18n="tb.needLogin" style="margin-top:8px;padding:9px 11px;border-radius:9px;background:color-mix(in srgb,var(--gr) 10%,transparent);border:1px solid color-mix(in srgb,var(--gr) 35%,transparent);color:var(--tx)">Перший запуск: відкриється вікно браузера — увійдіть у Taobao (номер + код/капча). На це дається до 5 хв.</div>
+      <div data-i18n="tb.timing" style="margin-top:8px">Одна гра = 1–3 категорії ≈ 20–40 с; усі ігри ≈ 10 хв. Вибрані ігри скануються першими. Вікно закривається саме — сесія лишається в профілі.</div>
       <div data-i18n="tb.d3" style="margin-top:6px">Оплата: картка / Apple Pay через Alipay International (платформа, не продавець). Лоти «代充 / 充值 / 话费» (поповнення балансу, телефон, ключі) не підходять під таку оплату — вони вже відфільтровані.</div>
     </details>
     <div id="tbProgress" style="display:none;margin-top:12px">
@@ -1138,6 +1143,20 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div id="tbCartInfo" style="font-size:12px;margin-bottom:10px"></div>
     <div id="tbEnrichInfo" style="font-size:12px;color:var(--mu);margin-bottom:10px"></div>
     <div id="tbSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"></div>
+    <div id="tbGames" style="margin:10px 0 12px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:7px">
+        <b style="font-size:12px" data-i18n="tb.gamesTitle">Що сканувати</b>
+        <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)"> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
+        <span id="tbGamesCount" style="font-size:11px;color:var(--mu)"></span>
+      </div>
+      <div id="tbGameList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px"></div>
+      <div style="display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;align-items:center">
+        <input id="tbGameName" style="font-size:12px;padding:6px 9px;width:165px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Назва гри">
+        <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
+        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddGame()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+      </div>
+      <div style="font-size:11px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
+    </div>
     <div id="tbList"><div class="none">⏳ Завантаження...</div></div>
     <div id="tbRuns" style="font-size:11px;color:var(--mu);margin-top:10px"></div>
   </div>
@@ -1539,7 +1558,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px" id="themePicker">
       <div class="theme-btn" onclick="pickTheme('ledger')" data-theme="ledger" title="Ledger — лаконічна, без градієнтів">
         <div style="width:30px;height:30px;border-radius:50%;background:#0B0C0E;border:1px solid #2A2D33;position:relative">
-          <img src="/brand-icon.png" alt="" style="position:absolute;inset:3px;width:24px;height:24px;border-radius:6px"></div>
+          <img src="__BRANDICON__" alt="" style="position:absolute;inset:3px;width:24px;height:24px;border-radius:6px"></div>
         <span>Ledger</span>
       </div>
       <div class="theme-btn" onclick="pickTheme('slate')" data-theme="slate" title="Slate — попередня тема">
@@ -2042,7 +2061,7 @@ function safeLinkUrl(u){
 const I18N = {
   uk:{'ch.src':'Дані читаються з ваших кабінетів за збереженими cookie (ZeusX — API, FunPay — сторінка замовлень). Оновлюється не частіше ніж раз на 2 хвилини.','an.detail':'ДЕТАЛЬНА ТАБЛИЦЯ','f.other2':'Інше','ta.allGames':'Всі ігри','ta.allTypes':'Всі типи','ta.allRegions':'Всі регіони','s.dateDesc':'Дата ↓','s.dateAsc':'Дата ↑','s.profitDesc':'Прибуток ↓','s.sellDesc':'Продаж ↓','s.cheapFirst':'Дешевші спершу','s.expFirst':'Дорожчі спершу','s.starter':'Стартові','s.developed':'Розвинені','s.endgame':'Ендгейм','s.noTitle':'⚠ Без назви','s.moreVariants':'🎛 Більше варіантів','s.cardOnly':'💳 Тільки з оплатою карткою','ed.title':'Назва товару','ph.dealTitle':'напр. Arknights Starter','ph.pw6':'мін. 6 символів','ph.desc':'Опис...','ed.buy':'Ціна купівлі $','ed.sell':'Ціна продажу $','ed.oid':'Order ID (необов язково)','ed.cat':'Категорія (необов язково)','ed.csvbtn':'CSV (фільтр)','ed.empty':'Ще немає записів', 'nav.overview':'Огляд','nav.deals':'Угоди','nav.orders':'Замовлення','nav.channels':'Канали',
        'nav.catalog':'Каталог','nav.plan':'План','nav.taobao':'Taobao','nav.inventory':'Інвентар',
-       'nav.analytics':'Аналітика','hdr.sub':'УГОДИ · КАНАЛИ · ПОШТА',
+       'nav.analytics':'Аналітика','hdr.sub':'УГОДИ · СКЛАД · АНАЛІТИКА','hdr.sub.plus':'ХОСТИНГ · АЛЕРТИ · БЕКАПИ',
        'ov.today':'Сьогодні','ov.add':'Угода','ov.channels':'Канали','ov.profit':'Прибуток · місяць',
        'ov.actions':'Потребує дії','ov.stock':'Склад','ov.health':'Стан системи','ov.feed':'Що сталось',
        'ch.title':'Канали','ch.refresh':'Оновити','ch.bal':'Баланси',
@@ -2068,7 +2087,7 @@ const I18N = {
      },
   en:{'ch.src':'Data is read from your accounts using saved cookies (ZeusX — API, FunPay — order page). Refreshed no more than once every 2 minutes.','an.detail':'DETAIL TABLE','f.other2':'Other','ta.allGames':'All games','ta.allTypes':'All types','ta.allRegions':'All regions','s.dateDesc':'Date ↓','s.dateAsc':'Date ↑','s.profitDesc':'Profit ↓','s.sellDesc':'Sale ↓','s.cheapFirst':'Cheapest first','s.expFirst':'Most expensive first','s.starter':'Starter','s.developed':'Developed','s.endgame':'Endgame','s.noTitle':'⚠ Untitled','s.moreVariants':'🎛 More variants','s.cardOnly':'💳 Card payment only','ed.title':'Product name','ph.dealTitle':'e.g. Arknights Starter','ph.pw6':'min. 6 chars','ph.desc':'Description...','ed.buy':'Purchase price $','ed.sell':'Sale price $','ed.oid':'Order ID (optional)','ed.cat':'Category (optional)','ed.csvbtn':'CSV (filter)','ed.empty':'No records yet', 'nav.overview':'Overview','nav.deals':'Deals','nav.orders':'Orders','nav.channels':'Channels',
        'nav.catalog':'Catalog','nav.plan':'Plan','nav.taobao':'Taobao','nav.inventory':'Inventory',
-       'nav.analytics':'Analytics','hdr.sub':'DEALS · CHANNELS · MAIL',
+       'nav.analytics':'Analytics','hdr.sub':'DEALS · STOCK · ANALYTICS','hdr.sub.plus':'HOSTING · ALERTS · BACKUPS',
        'ov.today':'Today','ov.add':'Deal','ov.channels':'Channels','ov.profit':'Profit · month',
        'ov.actions':'Needs action','ov.stock':'Stock','ov.health':'System','ov.feed':'What happened',
        'ch.title':'Channels','ch.refresh':'Refresh','ch.bal':'Balances',
@@ -2094,7 +2113,7 @@ const I18N = {
      },
   ru:{'ch.src':'Данные читаются из ваших кабинетов по сохранённым cookie (ZeusX — API, FunPay — страница заказов). Обновляется не чаще раза в 2 минуты.','an.detail':'ДЕТАЛЬНАЯ ТАБЛИЦА','f.other2':'Другое','ta.allGames':'Все игры','ta.allTypes':'Все типы','ta.allRegions':'Все регионы','s.dateDesc':'Дата ↓','s.dateAsc':'Дата ↑','s.profitDesc':'Прибыль ↓','s.sellDesc':'Продажа ↓','s.cheapFirst':'Дешевле сначала','s.expFirst':'Дороже сначала','s.starter':'Стартовые','s.developed':'Развитые','s.endgame':'Эндгейм','s.noTitle':'⚠ Без названия','s.moreVariants':'🎛 Больше вариантов','s.cardOnly':'💳 Только с оплатой картой','ed.title':'Название товара','ph.dealTitle':'напр. Arknights Starter','ph.pw6':'мин. 6 символов','ph.desc':'Описание...','ed.buy':'Цена покупки $','ed.sell':'Цена продажи $','ed.oid':'Order ID (необязательно)','ed.cat':'Категория (необязательно)','ed.csvbtn':'CSV (фильтр)','ed.empty':'Пока нет записей', 'nav.overview':'Обзор','nav.deals':'Сделки','nav.orders':'Заказы','nav.channels':'Каналы',
        'nav.catalog':'Каталог','nav.plan':'План','nav.taobao':'Taobao','nav.inventory':'Инвентарь',
-       'nav.analytics':'Аналитика','hdr.sub':'СДЕЛКИ · КАНАЛЫ · ПОЧТА',
+       'nav.analytics':'Аналитика','hdr.sub':'СДЕЛКИ · СКЛАД · АНАЛИТИКА','hdr.sub.plus':'ХОСТИНГ · АЛЕРТЫ · БЭКАПЫ',
        'ov.today':'Сегодня','ov.add':'Сделка','ov.channels':'Каналы','ov.profit':'Прибыль · месяц',
        'ov.actions':'Требует действия','ov.stock':'Склад','ov.health':'Состояние системы','ov.feed':'Что произошло',
        'ch.title':'Каналы','ch.refresh':'Обновить','ch.bal':'Балансы',
@@ -2173,6 +2192,7 @@ const EXTRA_I18N = {
     "tb.clearCartConfirm":"Очистити кошик (зняти мітки 🛒 з усіх лотів)?",
     "tb.checkConfirm":"Перевірити оплату карткою та кількість варіантів у топ-25 лотів?\n\nКолектор відкриє кожен лот у браузері (~2 хв). Потрібен вхід у Taobao.",
     "tb.collectConfirm":"Запустити збір з Taobao зараз?\n\nЯкщо вікно браузера закрите — агент відкриє його сам (start_cf_debug.bat). Увійдіть у Taobao і пройдіть капчу, збір почнеться автоматично.",
+    "tb.gamesTitle":"Що сканувати","tb.gamesAll":"Усі ігри","tb.gameAdd":"Додати","tb.gameCustom":"своя","tb.gameHint":"Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号","tb.gameNeed":"Впиши назву і запит Taobao","tb.gameAdded":"Гру додано","tb.cats":"категорій","tb.needLogin":"Перший запуск: відкриється вікно браузера — увійдіть у Taobao (номер + код/капча). На це дається до 5 хв.","tb.timing":"Одна гра = 1–3 категорії ≈ 20–40 с; усі ігри ≈ 10 хв.","tb.selHint":"Вибрані ігри скануються першими.",
     "tb.collectCooldown":"Збір уже був %s хв тому (кулдаун 3 год). Все одно запустити зараз?",
     "tb.collectRequested":"Запит надіслано",
     "bk.typePL":"P&L","bk.typeED":"ELDORADO","bk.typeGoal":"Ціль",
@@ -2284,6 +2304,7 @@ const EXTRA_I18N = {
     "tb.clearCartConfirm":"Clear cart (remove 🛒 marks from all lots)?",
     "tb.checkConfirm":"Check card payment and account variants for top 25 lots?\n\nThe collector will open each lot in a browser (~2 min). Taobao sign-in required.",
     "tb.collectConfirm":"Start Taobao collection now?\n\nIf the browser window is closed, the agent will open it (start_cf_debug.bat). Sign in to Taobao and pass the captcha; collection starts automatically.",
+    "tb.gamesTitle":"What to scan","tb.gamesAll":"All games","tb.gameAdd":"Add","tb.gameCustom":"custom","tb.gameHint":"The query is what Taobao shows in the address after ?q=. Example: 明日方舟终末地 初始号","tb.gameNeed":"Enter a name and a Taobao query","tb.gameAdded":"Game added","tb.cats":"categories","tb.needLogin":"First run: a browser window opens - sign in to Taobao (phone + code/captcha). You get up to 5 min.","tb.timing":"One game = 1-3 categories, about 20-40 s; all games about 10 min.","tb.selHint":"Selected games are scanned first.",
     "tb.collectCooldown":"Collection ran %s min ago (3 h cooldown). Start anyway?",
     "tb.collectRequested":"Request sent",
     "bk.typePL":"P&L","bk.typeED":"ELDORADO","bk.typeGoal":"Goal",
@@ -2399,6 +2420,7 @@ const EXTRA_I18N = {
     "tb.clearCartConfirm":"Очистить корзину (снять метки 🛒 со всех лотов)?",
     "tb.checkConfirm":"Проверить оплату картой и количество вариантов у топ-25 лотов?\n\nКоллектор откроет каждый лот в браузере (~2 мин). Нужен вход в Taobao.",
     "tb.collectConfirm":"Запустить сбор с Taobao сейчас?\n\nЕсли окно браузера закрыто — агент откроет его сам (start_cf_debug.bat). Войдите в Taobao и пройдите капчу, сбор начнётся автоматически.",
+    "tb.gamesTitle":"Что сканировать","tb.gamesAll":"Все игры","tb.gameAdd":"Добавить","tb.gameCustom":"своя","tb.gameHint":"Запрос — то, что Taobao показывает в адресе после ?q=. Пример: 明日方舟终末地 初始号","tb.gameNeed":"Впиши название и запрос Taobao","tb.gameAdded":"Игра добавлена","tb.cats":"категорий","tb.needLogin":"Первый запуск: откроется окно браузера — войди в Taobao (номер + код/капча). На это до 5 мин.","tb.timing":"Одна игра = 1-3 категории, около 20-40 с; все игры около 10 мин.","tb.selHint":"Выбранные игры сканируются первыми.",
     "tb.collectCooldown":"Сбор уже был %s мин назад (кулдаун 3 ч). Всё равно запустить сейчас?",
     "tb.collectRequested":"Запрос отправлен",
     "bk.typePL":"P&L","bk.typeED":"ELDORADO","bk.typeGoal":"Цель",
@@ -3121,7 +3143,7 @@ function applyLang(){
   document.documentElement.lang = LANG;
   const _mg = document.getElementById('plMonthGroup');
   if(_mg) _mg.setAttribute('label', t('per.months'));
-  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ const _k = (el.dataset.i18n === 'hdr.sub' && typeof GT_PAID !== 'undefined' && GT_PAID) ? 'hdr.sub.plus' : el.dataset.i18n; el.textContent = t(_k); });
   document.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPh); });
   document.querySelectorAll('[data-i18n-aria]').forEach(el=>{ el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   document.querySelectorAll('[data-i18n-title]').forEach(el=>{ el.setAttribute('title', t(el.dataset.i18nTitle)); });
@@ -3511,18 +3533,21 @@ function plValidateDeal(){
 
 const PKEY = 'gt4_pl_v2';
 let _plSaving = 0;
+let _plRev = '';
 let _plDirty = false;      // локальні зміни ще не на сервері
 let _plRetry = null;
 async function savePL(){
   _plSaving++;
   try{
     const r = await fetch('/api/pl/save',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({purchases, force: purchases.length === 0})});
+      body:JSON.stringify({purchases, rev:_plRev, force: purchases.length === 0})});
     const res = await r.json().catch(()=>({}));
     if(!r.ok || res.ok === false) throw new Error(res.error || ('HTTP '+r.status));
+    _plRev = res.rev || _plRev;
     _plDirty = false;
   }catch(e){
     // локальна копія + повтор, щоб авто-синхронізація не затерла запис
+    if(res && res.stale){ _plDirty = false; toast('⚠ P&L змінено на іншому пристрої — перезавантажено', false); await reloadAllData(); return; }
     _plDirty = true;
     try{ localStorage.setItem(PKEY, JSON.stringify(purchases)); }catch(e2){}
     toast('⚠ Не збережено на сервері: '+e+' — повторю', false);
@@ -3586,8 +3611,8 @@ async function tokensCheck(){
 }
 
 async function reloadAllData(){
-  try{ const pl = await fetch('/api/pl').then(r=>r.json()); purchases = pl.purchases || []; }catch(e){}
-  try{ const ed = await fetch('/api/eldorado').then(r=>r.json()); edSales = ed.sales || []; edLoaded = true; }catch(e){}
+  try{ const pl = await fetch('/api/pl').then(r=>r.json()); purchases = pl.purchases || []; _plRev = pl.rev || ''; }catch(e){}
+  try{ const ed = await fetch('/api/eldorado').then(r=>r.json()); edSales = ed.sales || []; _edRev = ed.rev || ''; edLoaded = true; }catch(e){}
   try{ await loadInventory(); }catch(e){}
   try{ renderPurchases(); renderEldorado(); renderStats(); renderOverview(); }catch(e){}
 }
@@ -3910,7 +3935,7 @@ async function checkUpdates(){
     const same=String(d.latest||'').replace(/^v/,'')===String(d.current||'').replace(/^v/,'');
     el.innerHTML='<div>'+t('upd.current')+': <b>v'+esc(d.current||'?')+'</b> · '+t('upd.latest')+': <b>'+esc(d.latest||'?')+'</b></div>'+
       '<div style="margin-top:4px;color:'+(same?'var(--gr)':'var(--yw)')+'">'+(same?t('upd.same'):t('upd.newer'))+'</div>'+
-      (d.url?'<div style="margin-top:8px"><a class="btn" style="text-decoration:none" href="'+esc(d.url)+'" target="_blank" rel="noopener">'+t('upd.open')+'</a></div>':'')+
+      (d.url?'<div style="margin-top:8px"><a class="btn" style="text-decoration:none" href="'+esc(safeLinkUrl(d.url))+'" target="_blank" rel="noopener">'+t('upd.open')+'</a></div>':'')+
       (d.body?'<pre style="margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px">'+esc(d.body)+'</pre>':'');
   }catch(e){ el.innerHTML=t('upd.fail')+' '+esc(String(e)); }
 }
@@ -4367,7 +4392,7 @@ if(g('pwStatus')) g('pwStatus').textContent = d.auth_enabled ? t('pw.statusOn') 
     fetch('/api/tunnel').then(r=>r.json()).then(t=>{
       const el=g('tunnelInfo'); if(!el) return;
       el.innerHTML = (t && t.url)
-        ? '🌐 '+(LANG==='ru'?'Туннель: ':LANG==='en'?'Tunnel: ':'Тунель: ')+'<a href="'+esc(t.url)+'" target="_blank" style="color:var(--a1)">'
+        ? '🌐 '+(LANG==='ru'?'Туннель: ':LANG==='en'?'Tunnel: ':'Тунель: ')+'<a href="'+esc(safeLinkUrl(t.url))+'" target="_blank" style="color:var(--a1)">'
           + esc(t.url.replace('https://','')) + '</a>'
         : (LANG==='ru'?'🌐 Туннель: адрес не найден (нет лога cloudflared)':LANG==='en'?'🌐 Tunnel: no address found (no cloudflared log)':'🌐 Тунель: адресу не знайдено (немає логу cloudflared)');
     }).catch(()=>{});
@@ -4731,7 +4756,8 @@ async function syncPLToServer(){
     });
     const result = await resp.json().catch(()=>({}));
     if(resp.ok && result.ok){
-      _plDirty = false;
+      _plRev = res.rev || _plRev;
+    _plDirty = false;
       renderPurchases();
       toast(t('deal.synced').replace('%s', purchases.length));
     } else {
@@ -4908,8 +4934,8 @@ function renderPurchases(){
   });
 
   // Sort
-  if(srt==='date_d') plFilt=[...plFilt].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  else if(srt==='date_a') plFilt=[...plFilt].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  if(srt==='date_d') plFilt=[...plFilt].sort((a,b)=>(b.date||'').localeCompare(a.date||'') || (Number(b.id)||0)-(Number(a.id)||0));
+  else if(srt==='date_a') plFilt=[...plFilt].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || (Number(a.id)||0)-(Number(b.id)||0));
   else if(srt==='profit_d') plFilt=[...plFilt].sort((a,b)=>(b.afterFee||0)-(a.afterFee||0));
   else if(srt==='sell_d') plFilt=[...plFilt].sort((a,b)=>(b.sell||0)-(a.sell||0));
 
@@ -4972,9 +4998,9 @@ function renderPurchases(){
       + '<span class="bub-title">'+esc(p.title||'—')+'</span>'
       + '<div class="bub-acts">'
       + (p._ed
-          ? '<button class="bub-btn" onclick="editEdSale('+p._edId+')" title="Редагувати">✏</button>'
+          ? '<button class="bub-btn" onclick="editEdSale(\''+p._edId+'\')" title="Редагувати">✏</button>'
             + '<button class="bub-btn del" onclick="delEdSale('+p._edId+')" title="Видалити">🗑</button>'
-          : '<button class="bub-btn" onclick="startEdit('+p.id+')" title="Редагувати">✏</button>'
+          : '<button class="bub-btn" onclick="startEdit(\''+p.id+'\')" title="Редагувати">✏</button>'
             + '<button class="bub-btn del" onclick="delPurchase('+p.id+')" title="Видалити">🗑</button>')
       + '</div></div>'
       + (()=>{
@@ -5326,7 +5352,7 @@ function renderStats(){
   const moStart  = localDate(now).slice(0,7);
 
   // Фільтр
-  let recs = purchases.filter(p=>{
+  let recs = purchases.concat(edAsPL()).filter(p=>{
     if(platform && p.src !== platform) return false;
     if(period === 'month' && !(p.date||'').startsWith(moStart)) return false;
     if(period.startsWith('m:') && !(p.date||'').startsWith(period.slice(2))) return false;
@@ -5381,7 +5407,7 @@ function renderStats(){
     {l:t('an.profit'),      v:(totProfit>=0?'+':'-')+locMoney(Math.abs(totProfit)), c:'var(--gr)'},
     {l:t('an.margin'),      v:fmtPct(avgMargin),              c:'var(--yw)'},
     {l:t('an.games'),       v:games.length,                    c:'var(--a3)'},
-    {l:t('an.best'),        v:(top[0]?.name||'—').substring(0,18), c:'var(--gr)'},
+    {l:t('an.best'),        v:esc((top[0]?.name||'—').substring(0,18)), c:'var(--gr)'},
     {l:t('an.profitED'),    v:(edAllProfit>=0?'+':'-')+locMoney(Math.abs(edAllProfit)), c:'var(--a3)'},
     {l:t('an.total'),       v:(combinedAll>=0?'+':'-')+locMoney(Math.abs(combinedAll)), c:combinedAll>=0?'var(--gr)':'var(--rd)'},
   ].concat(_rate ? [
@@ -5541,7 +5567,8 @@ async function saveEdit(id){
   p.feePct   = Math.round(fee*1000000)/1000000;
   p.expenses = Math.round(expenses*100)/100;
   p.afterFee = Math.round((sell*(1-fee)-buy)*10000)/10000;
-  p.currency = 'USD'; p.fxRate = 1;
+  // валюта й курс лишаються; оригінальні суми не відповідають відредагованим
+  if(!p.currency){ p.currency = 'USD'; p.fxRate = 1; }
   delete p.origBuy; delete p.origSell; delete p.origExpenses;
   _editId    = null;
   await savePL(); renderPurchases();
@@ -5561,9 +5588,9 @@ function renderRevenueChart(){
     const d=new Date(now); d.setDate(d.getDate()-i);
     const ds=localDate(d);
     labels.push(ds.slice(5)); // MM-DD
-    const dayRecs=purchases.filter(p=>p.date===ds);
+    const dayRecs=purchases.concat(edAsPL()).filter(p=>p.date===ds);
     revenues.push(dayRecs.reduce((s,p)=>s+(p.sell||0),0));
-    profits.push(dayRecs.reduce((s,p)=>s+(p.afterFee||0),0));
+    profits.push(dayRecs.reduce((s,p)=>s+((p.afterFee||0)-(p.expenses||0)),0));
   }
   if(_chartInst){ _chartInst.destroy(); _chartInst=null; }
   const _cm = _rate ? Number(_rate) : 1;
@@ -5746,6 +5773,7 @@ async function exportFullExcel(){
 let edSales = [];
 let edLoaded = false;
 let _edSaving = 0;
+let _edRev = '';
 let _edTouched = 0;
 let edFilt = [];
 let edPg = 1;
@@ -5777,12 +5805,14 @@ async function saveED(){
   _edSaving++; _edTouched = Date.now();
   try{
     const r = await fetch('/api/eldorado/save',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({sales:edSales, force: edSales.length === 0})});
+      body:JSON.stringify({sales:edSales, rev:_edRev, force: edSales.length === 0})});
     const res = await r.json().catch(()=>({}));
     if(!r.ok || res.ok === false) throw new Error(res.error || ('HTTP '+r.status));
+    _edRev = res.rev || _edRev;
     _edDirty = false;
   }catch(e){
     // офлайн — дані лишаються в localStorage і повторюємо запис
+    if(res && res.stale){ _edDirty = false; toast('⚠ ELDORADO змінено на іншому пристрої — перезавантажено', false); await reloadAllData(); return; }
     _edDirty = true;
     toast('⚠ ELDORADO не збережено на сервері: '+e, false);
     setTimeout(()=>{ if(_edDirty) saveED(); }, 10000);
@@ -5934,7 +5964,7 @@ function editEdSale(id){
     + `<div style="font-size:11px;color:var(--mu);margin-top:8px">${t('ed.profitHint')}</div>`
     + `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">`
     + `<button class="btn" onclick="document.getElementById('edModal').remove()">${t('cancel')}</button>`
-    + `<button class="btn gr" onclick="saveEdEdit(${s.id})">💾 ${t('save')}</button>`
+    + `<button class="btn gr" onclick="saveEdEdit('${s.id}')">💾 ${t('save')}</button>`
     + `</div></div>`;
   document.body.appendChild(d);
   try{
@@ -6033,7 +6063,7 @@ function renderEldorado(){
             <span>↓${s.buy?'$'+(s.buy||0).toFixed(2):'—'}</span>
           </div>
           <div style="display:flex;gap:6px">
-            <button onclick="editEdSale(${s.id})" style="background:transparent;border:1px solid var(--brd);color:var(--a1);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">✏</button>
+            <button onclick="editEdSale('${s.id}')" style="background:transparent;border:1px solid var(--brd);color:var(--a1);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">✏</button>
             <button onclick="delEdSale(${s.id})" style="background:transparent;border:1px solid var(--brd);color:var(--rd);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">🗑</button>
           </div>
         </div>
@@ -6048,7 +6078,7 @@ function renderEldorado(){
           ${s.category?`<span class="bub-chip">${esc(s.category)}</span>`:''}
           <span class="bub-title">${esc(s.title)}</span>
           <div class="bub-acts">
-            <button class="bub-btn" onclick="editEdSale(${s.id})" title="Редагувати">✏</button>
+            <button class="bub-btn" onclick="editEdSale('${s.id}')" title="Редагувати">✏</button>
             <button class="bub-btn del" onclick="delEdSale(${s.id})" title="Видалити">🗑</button>
           </div>
         </div>
@@ -7039,11 +7069,11 @@ async function tbSaveMin(){
 async function tbRequest(){
   if(!confirm(t('tb.collectConfirm'))) return;
   try{
-    let d = await fetch('/api/taobao/request',{method:'POST'}).then(r=>r.json());
+    let d = await fetch('/api/taobao/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({games:tbSelectedGames()})}).then(r=>r.json());
     if(!d.ok && d.error === 'зарано'){
       if(!confirm(t('tb.collectCooldown').replace('%s', Math.round((d.next_in||0)/60)))) return;
       d = await fetch('/api/taobao/request',{method:'POST',headers:{'Content-Type':'application/json'},
-                                            body:JSON.stringify({force:true})}).then(r=>r.json());
+                                            body:JSON.stringify({force:true,games:tbSelectedGames()})}).then(r=>r.json());
     }
     if(d.ok) toast('⏳ ' + (d.message || 'запит надіслано'));
     else toast('⚠ ' + (d.message || d.error || 'помилка'), false);
@@ -7051,12 +7081,50 @@ async function tbRequest(){
   }catch(e){ toast('⚠ ' + e, false); }
 }
 
+let tbGamesAll=[], tbSel=[];
+try{ tbSel=JSON.parse(localStorage.getItem('tbSel')||'[]'); }catch(e){ tbSel=[]; }
+function tbSelectedGames(){ if(!tbGamesAll.length) return []; if(!tbSel.length) return tbGamesAll.map(x=>x.name); return tbGamesAll.filter(x=>tbSel.indexOf(x.name)>=0).map(x=>x.name); }
+function tbSaveSel(){ try{ localStorage.setItem('tbSel', JSON.stringify(tbSel)); }catch(e){} }
+function tbRenderGames(games){
+  tbGamesAll = games || [];
+  const box=g('tbGameList'); if(!box) return;
+  tbSel = tbSel.filter(function(n){ return tbGamesAll.some(function(x){ return x.name===n; }); });
+  const esc=function(t){ return String(t).replace(/'/g,'&#39;'); };
+  box.innerHTML = tbGamesAll.map(function(x){
+    const on = !tbSel.length || tbSel.indexOf(x.name)>=0;
+    const custom = x.custom ? '<span style="margin-left:auto;font-size:9px;color:var(--gr)">'+t('tb.gameCustom')+'</span><span style="cursor:pointer;color:var(--mu)" onclick="tbRemoveGame(\''+esc(x.name)+'\')">✕</span>' : '';
+    return '<label style="display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--tx);background:var(--card);border:1px solid var(--brd);border-radius:8px;padding:5px 8px">'
+      + '<input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+esc(x.name)+'\',this.checked)">'
+      + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+x.name+'</span>' + custom + '</label>';
+  }).join('');
+  const active = tbGamesAll.filter(function(x){ return !tbSel.length || tbSel.indexOf(x.name)>=0; });
+  const cnt = g('tbGamesCount'); if(cnt) cnt.textContent = active.length+' / '+tbGamesAll.length+' · '+active.reduce(function(a,x){ return a+(x.queries||[]).length; },0)+' '+t('tb.cats');
+  const all = g('tbAllGames'); if(all) all.checked = !tbSel.length;
+}
+function tbPick(name,on){ if(on){ if(tbSel.indexOf(name)<0) tbSel.push(name); } else { tbSel=tbSel.filter(function(n){ return n!==name; }); } if(tbSel.length===tbGamesAll.length) tbSel=[]; tbSaveSel(); tbRenderGames(tbGamesAll); }
+function tbToggleAll(on){ tbSel=[]; tbSaveSel(); tbRenderGames(tbGamesAll); }
+async function tbAddGame(){
+  const n=g('tbGameName'), q=g('tbGameQuery'); if(!n||!q) return;
+  const name=n.value.trim(), query=q.value.trim();
+  if(!name||!query){ toast(t('tb.gameNeed'),false); return; }
+  try{
+    const d = await fetch('/api/taobao/games',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add',name:name,query:query})}).then(r=>r.json());
+    if(d.ok){ n.value=''; q.value=''; tbRenderGames(d.games||[]); toast('✅ '+t('tb.gameAdded')); } else toast('⚠ '+(d.error||'error'),false);
+  }catch(e){ toast('⚠ '+e,false); }
+}
+async function tbRemoveGame(name){
+  try{
+    const d = await fetch('/api/taobao/games',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'remove',name:name})}).then(r=>r.json());
+    if(d.ok){ tbSel=tbSel.filter(function(x){ return x!==name; }); tbSaveSel(); tbRenderGames(d.games||[]); }
+  }catch(e){}
+}
 async function loadTaobao(statusOnly){
   const el = g('tbList'); if(!el) return;
   if(!statusOnly) el.innerHTML = '<div class="none">'+t('loading')+'</div>';
   try{
     const d = await fetch('/api/taobao').then(r => r.json());
     tbItems = d.items || [];
+    try{ tbRenderGames(d.games || []); }catch(e){}
     const ci = g('tbCartInfo');
     if(ci){
       const c = d.cart || {};
@@ -7722,12 +7790,12 @@ function renderMailQueue(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${status}
-          ${canEd?`<button class="btn gr" onclick="mailAct('${esc(m.id)}','add_ed')">➕ ELDORADO</button>`:''}
-          ${canPl?`<button class="btn" onclick="mailAct('${esc(m.id)}','add_pl')">➕ P&amp;L</button>`:''}
-          ${isOrder?`<button class="btn" onclick="openReplyGenerator('${esc(m.id)}')">💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
-          ${isOrder?`<button class="btn" onclick="mailDraft('${esc(m.id)}')">📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
-          ${m.status==='new'?`<button class="btn" onclick="mailAct('${esc(m.id)}','ignore')">✕</button>`:''}
-          <button class="btn rd" onclick="mailAct('${esc(m.id)}','remove')">🗑</button>
+          ${canEd?`<button class="btn gr" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','add_ed')">➕ ELDORADO</button>`:''}
+          ${canPl?`<button class="btn" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','add_pl')">➕ P&amp;L</button>`:''}
+          ${isOrder?`<button class="btn" onclick="openReplyGenerator('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}')">💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
+          ${isOrder?`<button class="btn" onclick="mailDraft('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}')">📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
+          ${m.status==='new'?`<button class="btn" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','ignore')">✕</button>`:''}
+          <button class="btn rd" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','remove')">🗑</button>
         </div>
       </div>
     </div>`;
@@ -9629,9 +9697,35 @@ function translateAll(){
 </html>"""
 
 
-def render_html(fee_cfg_json, paid=False, lang="en"):
+def _icon_data_uri(name):
+    p = Path(__file__).resolve().parent / "assets" / name
+    if not p.is_file():
+        return ""
+    return "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode("ascii")
+
+
+def render_html(fee_cfg_json, paid=False, lang="en", hosted=False):
     """HTML з підставленими комісіями, мовою та режимом без продажної сторінки."""
     lang = lang if lang in ("uk", "en", "ru") else "en"
-    return (HTML.replace("__FEE_CONFIG__", fee_cfg_json)
+    out = (HTML.replace("__FEE_CONFIG__", fee_cfg_json)
                 .replace("__PAID_MODE__", "true" if paid else "false")
                 .replace("__GT_LANG_VALUE__", lang))
+    base_uri = _icon_data_uri("ledger-plus-192.png" if (paid or hosted) else "ledger-192.png")
+    if base_uri:
+        img = ('<img id="brandMark" src="' + base_uri + '" width="50" height="50" '
+               'style="border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)" alt="Ledger">')
+        if False:
+            badge = ('<span style="position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;'
+                     'border-radius:50%;background:rgba(122,211,161,.14);'
+                     'border:1px solid rgba(122,211,161,.42);display:flex;align-items:center;'
+                     'justify-content:center"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">'
+                     '<path d="M6 1.8V10.2M1.8 6H10.2" stroke="rgba(122,211,161,.85)" '
+                     'stroke-width="1.8" stroke-linecap="round"/></svg></span>')
+            out = out.replace(
+                '<img id="brandMark" src="/app-icon-192.png" width="50" height="50" style="border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)" alt="Ledger">',
+                '<span style="position:relative;flex:none;display:inline-flex">' + img + badge + '</span>')
+        else:
+            out = out.replace(
+                '<img id="brandMark" src="/app-icon-192.png" width="50" height="50" style="border-radius:14px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.45)" alt="Ledger">',
+                img)
+    return out

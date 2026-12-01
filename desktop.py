@@ -45,6 +45,13 @@ def single_instance(mutex_name, title):
     try:
         import ctypes
         k32 = ctypes.windll.kernel32
+        try:
+            k32.CreateMutexW.restype = ctypes.c_void_p
+            k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+            u32.FindWindowW.restype = ctypes.c_void_p
+        except Exception:
+            pass
+
         _MUTEX_HANDLE = k32.CreateMutexW(None, False, mutex_name)
         if k32.GetLastError() == 183:      # ERROR_ALREADY_EXISTS
             try:
@@ -111,6 +118,7 @@ def save_prefs(d):
         log("prefs save failed:\n" + traceback.format_exc())
 
 
+_WIDGET_SHOWN = {'on': False}
 WIDGET = None
 
 
@@ -127,7 +135,7 @@ class DesktopApi:
     def hide_widget(self):
         try:
             if WIDGET is not None:
-                WIDGET.hide()
+                WIDGET.hide(); _WIDGET_SHOWN['on'] = False; _WIDGET_SHOWN['on'] = False
         except Exception:
             pass
         return True
@@ -262,10 +270,10 @@ def main():
         try:
             if WIDGET is None:
                 return
-            if WIDGET.is_visible():
+            if _WIDGET_SHOWN.get('on'):
                 WIDGET.hide()
             else:
-                WIDGET.show()
+                WIDGET.show(); _WIDGET_SHOWN['on'] = True; _WIDGET_SHOWN['on'] = True
         except Exception:
             pass
 

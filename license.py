@@ -148,4 +148,3 @@ def clear(data_dir):
         os.remove(os.path.join(str(data_dir), '.gt_license.json'))
     except OSError:
         pass
-
