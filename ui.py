@@ -22,14 +22,14 @@ HTML = r"""<!DOCTYPE html>
 <meta name="theme-color" content="#0d1017">
 <script>window.__pwaEarly=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaEarly=e;});</script>
 <link rel="manifest" href="/manifest.json?v=5">
-<link rel="icon" href="/app-icon-32.png?v=10" sizes="32x32">
-<link rel="icon" type="image/svg+xml" href="/app-icon.svg?v=10">
-<link rel="icon" type="image/png" sizes="192x192" href="/app-icon-192.png?v=10">
-<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=10">
-<link rel="apple-touch-icon-precomposed" sizes="180x180" href="/app-icon-180.png?v=10">
-<link rel="shortcut icon" href="/favicon-v5.ico?v=10">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-32-v5.png?v=10">
-<link rel="mask-icon" href="/app-icon.svg?v=10" color="#7ad3a1">
+<link rel="icon" href="/app-icon-32.png?v=11" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="/app-icon.svg?v=11">
+<link rel="icon" type="image/png" sizes="192x192" href="/app-icon-192.png?v=11">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=11">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="/app-icon-180.png?v=11">
+<link rel="shortcut icon" href="/favicon-v5.ico?v=11">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-32-v5.png?v=11">
+<link rel="mask-icon" href="/app-icon.svg?v=11" color="#7ad3a1">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* ═══════════════════════════════════════════════════════════════
