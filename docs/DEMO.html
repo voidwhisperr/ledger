@@ -45,7 +45,15 @@
   <div class="backrow"><a class="back" id="back" href="/">← <span id="backT">Ledger</span></a></div>
   <div class="top">
     <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.6 21 20.4H3L12 3.6Z" fill="#edeef0"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="lgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F9FBFE"/><stop offset="1" stop-color="#B2BCCC"/></linearGradient>
+        <linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CED6E4"/><stop offset="1" stop-color="#7E8A9E"/></linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="14" fill="url(#lgA)"/>
+      <path d="M64 0 L64 64 L0 64 Z" fill="url(#lgB)"/>
+      <line x1="-4.5" y1="68.5" x2="68.5" y2="-4.5" stroke="#0E1014" stroke-width="5.4"/>
+    </svg>
       Ledger
     </div>
     <div class="lang">
@@ -81,7 +89,7 @@ const T = {
        li: ["Прибуток рахується як продаж − комісія − закупівля", "Комісії підставляються за платформою (FunPay 1.5%, ZeusX 9.5%, Eldorado 10%)", "Фільтри: період, платформа, пошук за назвою", "Експорт CSV / Excel одним кліком"]},
       {img: "04-channels.png", t: "Канали — усі майданчики в одному списку",
        d: "Спільний список продажів із FunPay, ZeusX та Eldorado одночасно: видно, який канал дає прибуток, а який — ні.",
-       li: ["Єдиний список продажів з усіх каналів", "Автоматичний імпорт із FunPay і ZeusX (з вашими токенами)", "Eldorado — вручну або з листів пошти", "Порівняння: де продавати вигідніше, з урахуванням комісій"]},
+       li: ["Єдиний список продажів з усіх каналів", "Авто-імпорт: FunPay за cookie, ZeusX за токеном", "FunPay-суми в €/$/₽ конвертуються в USD автоматично", "Eldorado — вручну або з листів пошти", "Порівняння: де продавати вигідніше, з урахуванням комісій"]},
       {img: "09-analytics.png", t: "Аналітика — де гроші",
        d: "Зведені цифри по днях, місяцях і іграх: виторг, прибуток, маржа, топ ігор. Видно сезонність і які товари заробляють найбільше.",
        li: ["Графік виторгу й прибутку за 30 днів", "Топ ігор за прибутком", "Місячний звіт із експортом", "Порівняння цього місяця з минулим"]},
@@ -118,7 +126,7 @@ const T = {
        li: ["Profit = sale − fee − purchase", "Fees per platform (FunPay 1.5%, ZeusX 9.5%, Eldorado 10%)", "Filters: period, platform, search", "One-click CSV / Excel export"]},
       {img: "04-channels.png", t: "Channels — all marketplaces in one list",
        d: "A single sales list from FunPay, ZeusX and Eldorado: you can see which channel brings profit and which does not.",
-       li: ["One combined sales list from all channels", "Auto-import from FunPay and ZeusX (with your tokens)", "Eldorado — manual or from mail", "Compare where selling is more profitable, fees included"]},
+       li: ["One combined sales list from all channels", "Auto-import: FunPay via cookie, ZeusX via token", "FunPay amounts in €/$/₽ are converted to USD automatically", "Eldorado — manual or from mail", "Compare where selling is more profitable, fees included"]},
       {img: "09-analytics.png", t: "Analytics — where the money is",
        d: "Aggregated numbers by day, month and game: revenue, profit, margin, top games. Shows seasonality and which products actually earn.",
        li: ["Revenue and profit chart for 30 days", "Top games by profit", "Monthly report with export", "This month vs last month"]},
@@ -155,7 +163,7 @@ const T = {
        li: ["Прибыль = продажа − комиссия − закупка", "Комиссии по платформам (FunPay 1.5%, ZeusX 9.5%, Eldorado 10%)", "Фильтры: период, платформа, поиск", "Экспорт CSV / Excel одним кликом"]},
       {img: "04-channels.png", t: "Каналы — все площадки в одном списке",
        d: "Общий список продаж из FunPay, ZeusX и Eldorado одновременно: видно, какой канал даёт прибыль, а какой нет.",
-       li: ["Единый список продаж со всех каналов", "Авто-импорт из FunPay и ZeusX (с вашими токенами)", "Eldorado — вручную или из писем почты", "Сравнение: где продавать выгоднее, с учётом комиссий"]},
+       li: ["Единый список продаж со всех каналов", "Авто-импорт: FunPay по cookie, ZeusX по токену", "Суммы FunPay в €/$/₽ конвертируются в USD автоматически", "Eldorado — вручную или из писем почты", "Сравнение: где продавать выгоднее, с учётом комиссий"]},
       {img: "09-analytics.png", t: "Аналитика — где деньги",
        d: "Сводные цифры по дням, месяцам и играм: выручка, прибыль, маржа, топ игр. Видно сезонность и какие товары зарабатывают больше.",
        li: ["График выручки и прибыли за 30 дней", "Топ игр по прибыли", "Месячный отчёт с экспортом", "Сравнение этого месяца с прошлым"]},
