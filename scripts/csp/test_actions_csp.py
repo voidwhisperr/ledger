@@ -41,7 +41,8 @@ def main():
                GT_PORT=str(PORT), GT_BIND="127.0.0.1", PYTHONIOENCODING="utf-8")
     log = open(os.path.join(data_dir, "srv.log"), "w+", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, str(ROOT / "game_tracker.py")], env=env,
-                            cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT)
+                            cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     ok = fail = 0
 
     def check(name, cond, info=""):

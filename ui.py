@@ -2735,6 +2735,9 @@ Object.keys(_tbX).forEach(function(l){ Object.keys(_tbX[l]).forEach(function(k){
 I18N.uk['mail.costZeroHint'] = '0 — якщо це ваш власний акаунт (без закупівлі)';
 I18N.en['mail.costZeroHint'] = '0 — if this is your own account (no purchase)';
 I18N.ru['mail.costZeroHint'] = '0 — если это ваш собственный аккаунт (без закупки)';
+I18N.uk['mail.usdPrompt'] = 'Ця сума у валюті кабінету (€/₽), а курсу немає. Введіть суму в USD, $';
+I18N.en['mail.usdPrompt'] = 'This amount is in the cabinet currency (€/₽) and no rate is available. Enter the USD amount, $';
+I18N.ru['mail.usdPrompt'] = 'Эта сумма в валюте кабинета (€/₽), а курса нет. Введите сумму в USD, $';
 I18N.uk['tb.gamesTitle']='Що скачувати';
 I18N.uk['tb.showAll']='Показати всі';
 I18N.en['tb.showAll']='Show all';
@@ -4023,6 +4026,12 @@ function fmtUah(usd){
 }
 function fmtPct(v,d=1){
   return Number(v||0).toLocaleString(dateLocale(),{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
+}
+function curFmt(v, cur){
+  // Сума у власній валюті джерела (FunPay віддає € / $ / ₽), без конвертації.
+  const c = String(cur || 'USD').toUpperCase().slice(0, 3);
+  const s = CUR_SYM[c] || (c === 'RUB' ? '₽' : c === 'EUR' ? '€' : '$');
+  return s + Number(v || 0).toLocaleString(dateLocale(), {minimumFractionDigits: 2, maximumFractionDigits: 2});
 }
 function locMoney(usd){
   const v=Number(usd||0);
@@ -6999,7 +7008,7 @@ async function loadPlatforms(force){
         row(TR.msgs,(d.mail_msgs||{}).FunPay||0)+
         (fl.length ? fl.map(o=>`<div style="padding:7px 0;border-bottom:1px solid rgba(40,48,63,.5);font-size:13px">
             <b>${esc((o.title||'').slice(0,62))}</b>
-            <div style="color:var(--mu);font-size:12px">${esc(o.status||'')} · ${locMoney(o.price)} · ${esc(o.date||'')}</div>
+            <div style="color:var(--mu);font-size:12px">${esc(o.status||'')} · ${curFmt(o.price, o.currency)} · ${esc(o.date||'')}</div>
           </div>`).join('')
         : '<div style="font-size:12px;color:var(--mu);padding-top:6px">'+CT.noorders+'</div>')
       : `${errBox(platErr('funpay',CT.fconn),true)}
@@ -8046,7 +8055,11 @@ function renderMailQueue(){
     const clr={'ZeusX':'var(--a1)','FunPay':'var(--a3)','Eldorado':'var(--yw)'}[m.platform]||'var(--mu)';
     const bits=[];
     if(m.orderId) bits.push('🆔 '+esc(m.orderId));
-    if(m.price!=null) bits.push('💵 $'+Number(m.price).toFixed(2));
+    if(m.price!=null){
+      const _mc = String(m.currency || 'USD').toUpperCase().slice(0,3);
+      const _ms = (CUR_SYM[_mc] || (_mc === 'RUB' ? '₽' : _mc === 'EUR' ? '€' : '$'));
+      bits.push('💵 '+_ms+Number(m.price).toFixed(2));
+    }
     if(m.game) bits.push('🎮 '+esc(m.game));
     if(m.category) bits.push('📁 '+esc(m.category));
     const when=m.ts ? new Date(m.ts*1000).toLocaleString(dateLocale()) : '';
@@ -8256,9 +8269,24 @@ async function mailAct(id, action){
       if(v === null) return;
       buy = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0);
     }
-    const d=await fetch('/api/mail/action',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id, action, buy, price: amount, game: (game||'')})}).then(r=>r.json());
-    if(!d.ok){ toast('⚠ '+(d.error||'помилка'), false); return; }
+    // Валюта кабінету (FunPay: €/₽) конвертується на сервері в USD. Якщо курсу
+    // немає (нема інтернету), питаємо суму в USD і повторюємо з price_usd.
+    let _usd = null, d = null;
+    for(;;){
+      const _payload = {id, action, buy, price: amount, game: (game||'')};
+      if(_usd) _payload.price_usd = _usd;
+      d = await fetch('/api/mail/action',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(_payload)}).then(r=>r.json()).catch(()=>({}));
+      if(d && d.ok) break;
+      if(d && d.fx_unavailable && !_usd){
+        const uv = prompt(t('mail.usdPrompt'), '');
+        if(uv === null) return;
+        const _u = Math.max(0, parseFloat(String(uv).replace(',', '.')) || 0);
+        if(!(_u > 0)){ toast('⚠ '+t('mail.amountPositive'), false); return; }
+        _usd = _u; continue;
+      }
+      toast('⚠ '+((d && d.error)||'помилка'), false); return;
+    }
     if(action==='add_ed' || action==='add_pl'){
       toast(t('mail.added')+' '+(action==='add_ed'?'ELDORADO':'P&L') + (match ? ' '+t('mail.fromStock') : ''));
       if(match){

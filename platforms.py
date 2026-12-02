@@ -289,21 +289,26 @@ def _platform_funpay_orders(cookie, limit=20, orders=None):
     try:
         for o in (orders if orders is not None else _funpay_fetch_orders(cookie)):
             st = (o.get("status") or "").lower()
-            if st and not any(k in st for k in ("сплач", "paid", "заверш", "completed",
-                                                "викон", "выполн")):
+            # "оплач" — російське «Оплачен/Оплачено» (FunPay RU показує саме так);
+            # без нього оплачені, але ще не завершені замовлення мовчки відкидались.
+            if st and not any(k in st for k in ("сплач", "оплач", "paid", "заверш",
+                                                "completed", "викон", "выполн")):
                 continue
             if not o.get("price"):
                 continue
             fid = "fp-" + o["code"]
             if fid in _imp_ids():
                 continue
+            _cur = (o.get("currency") or "USD").upper()[:3]
+            _sym = {"USD": "$", "EUR": "€", "RUB": "₽"}.get(_cur, _cur + " ")
             item = {"id": fid, "ts": int(time.time()), "platform": "FunPay",
                     "kind": "order", "subject": o.get("title") or ("Замовлення " + o["code"]),
+                    "currency": _cur,
                     "body": ("Замовлення: %s\nГра: %s\nКатегорія: %s\nСтатус: %s\n"
-                             "Сума «на руки»: $%s\nКоли: %s"
+                             "Сума «на руки»: %s%s\nКоли: %s"
                              % (o.get("order_no"), o.get("game") or "—",
                                 o.get("category") or "—", o.get("status"),
-                                o.get("price"), o.get("date"))),
+                                _sym, o.get("price"), o.get("date"))),
                     "orderId": str(o.get("order_no") or o["code"]),
                     "price": float(o["price"]),
                     "game": (o.get("game") or _game_of("%s %s" % (

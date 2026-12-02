@@ -184,8 +184,10 @@ def ensure_browser(wait=90):
         else:
             bat = os.path.join(here, "start_cf_debug.bat")
             if os.path.exists(bat):
-                subprocess.Popen(["cmd", "/c", "start", "", bat], cwd=here,
-                                 creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+                # без вікна консолі: CREATE_NEW_CONSOLE тут не використовуємо,
+                # інакше під час гри вискакує чорне вікно
+                subprocess.Popen(["cmd", "/c", bat], cwd=here,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception as e:
         print("  ✗ не вдалось запустити браузер:", str(e)[:120], flush=True)
     t0 = time.time()

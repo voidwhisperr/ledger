@@ -55,7 +55,8 @@ class Server:
                    GT_NO_UPDATE="1")
         self.proc = subprocess.Popen([sys.executable, str(ROOT / "game_tracker.py")],
                                      env=env, cwd=str(ROOT), stdout=self.log,
-                                     stderr=subprocess.STDOUT)
+                                     stderr=subprocess.STDOUT,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         t0 = time.time()
         while time.time() - t0 < timeout:
             if self.proc.poll() is not None:

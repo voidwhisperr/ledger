@@ -82,7 +82,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.63"
+APP_VERSION = "1.66.64"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -2781,6 +2781,70 @@ def _get_rate(force=False):
         return rate, ts, src
     except Exception:
         return rate, ts, ("manual" if rate else "none")
+
+# ── конвертація валют замовлень (FunPay: € / $ / ₽) ───────────────
+_FX_MEM = {}
+_FX_TTL = 6 * 3600
+FX_SYMBOLS = {"USD": "$", "EUR": "€", "RUB": "₽"}
+
+
+def _usd_per_unit(cur):
+    """Скільки USD коштує 1 одиниця валюти cur (USD -> 1.0; невідомо -> 0.0).
+
+    Курс кешується у .gt_settings.json (fx_rates) на 6 годин; джерела —
+    open.er-api.com і frankfurter.app (ECB). Для USD конвертація не потрібна.
+    """
+    cur = str(cur or "USD").upper()[:3]
+    if cur in ("", "USD"):
+        return 1.0
+    now = time.time()
+    hit = _FX_MEM.get(cur)
+    if hit and (now - hit[1]) < _FX_TTL:
+        return hit[0]
+    st = _read_json(SETTINGS_FILE, {}) or {}
+    ent = (st.get("fx_rates") or {}).get(cur) or {}
+    try:
+        cached = float(ent.get("usd_per_unit") or 0)
+        if cached > 0 and (now - float(ent.get("ts") or 0)) < _FX_TTL:
+            _FX_MEM[cur] = (cached, now)
+            return cached
+    except Exception:
+        pass
+    rate = 0.0
+    for url in ("https://open.er-api.com/v6/latest/USD",
+                "https://api.frankfurter.app/latest?from=USD&to=" + cur):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            per_usd = float((data.get("rates") or {}).get(cur) or 0)
+            if per_usd > 0:
+                rate = 1.0 / per_usd
+                break
+        except Exception:
+            continue
+    if rate > 0:
+        try:
+            with _WRITE_LOCK:
+                st = _read_json(SETTINGS_FILE, {}) or {}
+                cache = dict(st.get("fx_rates") or {})
+                cache[cur] = {"usd_per_unit": round(rate, 8), "ts": now}
+                st["fx_rates"] = cache
+                _atomic_dump(SETTINGS_FILE, st)
+        except Exception:
+            pass
+        _FX_MEM[cur] = (rate, now)
+    return rate
+
+
+def _fx_rates():
+    """Курси для UI: {валюта: usd_per_unit} (USD -> 1.0)."""
+    out = {"USD": 1.0}
+    for cur in ("EUR", "RUB"):
+        r = _usd_per_unit(cur)
+        if r > 0:
+            out[cur] = round(r, 6)
+    return out
+
 
 def _currency_rate_loop():
     """Оновлює курс обраної валюти кожні 6 годин, навіть якщо сторінка закрита."""
@@ -5628,7 +5692,7 @@ def _icon_bytes(name):
 
 _CSP_TEMPLATE = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self'{nonce}; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src https://fonts.gstatic.com data:; "
     "img-src 'self' data:; connect-src 'self'; "
@@ -8639,6 +8703,27 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                    code=400)
                         return
                     price = round(price, 2)
+                    # Валюта замовлення (FunPay показує € / $ / ₽). У P&L/ELDORADO
+                    # зберігаємо USD, тож перераховуємо за курсом, а оригінал
+                    # лишаємо в origPrice/origCurrency для історії.
+                    _orig_price, _orig_cur = price, str(item.get("currency") or "USD").upper()[:3] or "USD"
+                    _usd_override = body.get("price_usd")
+                    if _usd_override is not None:
+                        try:
+                            price = round(float(_usd_override), 2)
+                        except (TypeError, ValueError):
+                            price = 0.0
+                        if price <= 0:
+                            self._json({"ok": False, "error": "некоректна сума в USD"}, code=400)
+                            return
+                    elif _orig_cur != "USD":
+                        _fx = _usd_per_unit(_orig_cur)
+                        if _fx <= 0:
+                            self._json({"ok": False, "fx_unavailable": True,
+                                        "error": "немає курсу %s→USD — введіть суму в USD вручну"
+                                                 % _orig_cur}, code=400)
+                            return
+                        price = round(price * _fx, 2)
                     try:
                         buy = round(float(body.get("buy") or 0), 2)
                     except (TypeError, ValueError):
@@ -8656,7 +8741,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                "price": price, "buy": buy, "fee": fee,
                                "profit": round(price - fee - buy, 2),
                                "orderId": item.get("orderId") or "",
-                               "category": item.get("platform") or ""}
+                               "category": item.get("platform") or "",
+                               "origPrice": _orig_price, "origCurrency": _orig_cur}
                         data = _read_json_strict(ED_FILE, [])
                         if not isinstance(data, list):
                             data = []
@@ -8671,6 +8757,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                                "src": src, "srcName": item.get("platform") or "Інше",
                                "buy": buy, "sell": price,
                                "orderId": item.get("orderId") or "",
+                               "origPrice": _orig_price, "origCurrency": _orig_cur,
                                "qty": 1, "platform": src}
                         data = _read_json_strict(PL_FILE, [])
                         if not isinstance(data, list):

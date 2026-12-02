@@ -64,7 +64,8 @@ except Exception as e:
 # ---------- 3. server smoke ----------
 tmp = tempfile.mkdtemp(prefix="gt_test_")
 env = dict(os.environ, GT_DATA_DIR=tmp, GT_AUTH="off", GT_NO_BROWSER="1", GT_PORT="18766", GT_BIND="127.0.0.1", PYTHONIOENCODING="utf-8")
-proc = subprocess.Popen([PY, BASE + "/game_tracker.py"], env=env, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+proc = subprocess.Popen([PY, BASE + "/game_tracker.py"], env=env, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 API = "http://127.0.0.1:18766"
 def api(path, body=None, method=None):
     data = json.dumps(body).encode() if body is not None else None
@@ -166,7 +167,8 @@ finally:
 try:
     import remote_proxy as RP
     up = subprocess.Popen([PY, "-m", "http.server", "18767", "--bind", "127.0.0.1"], cwd=tmp,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     time.sleep(1.2)
     port, boot = RP.start_proxy("http://127.0.0.1:18767", "", "")
     time.sleep(0.6)

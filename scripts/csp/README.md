@@ -26,6 +26,12 @@ python scripts/csp/test_actions_csp.py
 python tests/test_all_smoke.py
 ```
 
+## Без вікон консолі
+
+Скрипти цієї теки запускають сервер із `creationflags=CREATE_NO_WINDOW` — жодне вікно
+консолі не створюється (правило: `AGENTS.md` у корені робочого простору).
+Не замінюйте це на `.bat`-лаунчери: вони відкривають консоль.
+
 Потрібен `playwright` (`python -m pip install playwright`), браузер — вбудований Chromium Playwright.
 Сервер піднімається на тимчасовій копії даних (`GT_DATA_DIR=<temp>`, `GT_AUTH=off`),
 порт 18766–18769; реальні дані не зачіпаються.
