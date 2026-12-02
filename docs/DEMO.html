@@ -42,16 +42,16 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="backrow"><a class="back" id="back" href="/" onclick="if(history.length>1){history.back();return false}">← <span id="backT">Ledger</span></a></div>
+  <div class="backrow"><a class="back" id="back" href="/">← <span id="backT">Ledger</span></a></div>
   <div class="top">
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.6 21 20.4H3L12 3.6Z" fill="#edeef0"/></svg>
       Ledger
     </div>
     <div class="lang">
-      <button data-l="uk" onclick="setL('uk')">UA</button>
-      <button data-l="en" onclick="setL('en')">EN</button>
-      <button data-l="ru" onclick="setL('ru')">RU</button>
+      <button data-l="uk">UA</button>
+      <button data-l="en">EN</button>
+      <button data-l="ru">RU</button>
     </div>
   </div>
 
@@ -67,7 +67,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="__CSP_NONCE__">
 const T = {
   uk: {
     h1: "Так виглядає повний облік",
@@ -204,6 +204,16 @@ function setL(l){
   try{ localStorage.setItem('gt_lang', l); }catch(e){}
 }
 
+/* CSP: жодних inline-обробників — усе через addEventListener. */
+document.querySelectorAll('.lang button[data-l]').forEach(function(b){
+  b.addEventListener('click', function(){ setL(b.dataset.l); });
+});
+(function(){
+  var back = document.getElementById('back');
+  if(back) back.addEventListener('click', function(ev){
+    if(history.length > 1){ ev.preventDefault(); history.back(); }
+  });
+})();
 const q = new URLSearchParams(location.search).get('lang');
 setL(q || localStorage.getItem('gt_lang') || 'en');
 </script>

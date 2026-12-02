@@ -82,7 +82,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.59"
+APP_VERSION = "1.66.63"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -510,7 +510,11 @@ def _clean_pl(data):
         if not currency.isalpha():
             currency = "USD"
         fx_rate = _fnum(rec.get("fxRate"), f"запис #{i + 1} fxRate", 0.000001, 1e6, 1) or 1
-        src  = str(rec.get("src") or "other")[:32]
+        src  = str(rec.get("src") or "other").strip()[:32]
+        # src підставляється у data-key/атрибути в UI -> дозволяємо лише
+        # ідентифікатор майданчика, інакше HTML-інʼєкція через назву (Bug 2026-12-02).
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,32}", src):
+            src = "other"
         date = str(rec.get("date") or "")[:10]
         if not _is_date(date):
             raise ValueError(f"запис #{i + 1}: дата має бути YYYY-MM-DD")
@@ -1436,7 +1440,7 @@ button:disabled{opacity:.55;cursor:default}
 .lang a{color:var(--mu);text-decoration:none;cursor:pointer}
 .lang a.on{color:var(--tx)}
 </style></head><body>
-<form class="box" onsubmit="return go(event)">
+<form class="box">
   <div class="brand">
     <img src="/app-icon-192.png" width="18" height="18" style="border-radius:5px;flex:none" alt="Ledger">
     <b>Ledger</b>
@@ -1447,11 +1451,11 @@ button:disabled{opacity:.55;cursor:default}
   <input id="otp" type="text" inputmode="text" maxlength="20" placeholder="2FA code or recovery code" autocomplete="one-time-code" style="letter-spacing:.12em">
   <button id="btn" type="submit">Continue</button>
   <div class="err" id="err"></div>
-  <div style="text-align:center;margin:10px 0 0"><a href="#" onclick="recoverPw();return false" style="color:#8b95a9;font-size:12px;text-decoration:none"><span id="forgot">Forgot password?</span></a></div>
+  <div style="text-align:center;margin:10px 0 0"><a href="#" id="forgotLink" style="color:#8b95a9;font-size:12px;text-decoration:none"><span id="forgot">Forgot password?</span></a></div>
   <div class="lang">
-    <a onclick="setL('uk')" id="l-uk">UA</a>
-    <a onclick="setL('en')" id="l-en" class="on">EN</a>
-    <a onclick="setL('ru')" id="l-ru">RU</a>
+    <a id="l-uk">UA</a>
+    <a id="l-en" class="on">EN</a>
+    <a id="l-ru">RU</a>
   </div>
   <div style="margin-top:18px;text-align:center;font-size:12px">
     <a href="https://t.me/ledger_os" target="_blank" rel="noopener" style="color:#7ad3a1;text-decoration:none">Telegram</a>
@@ -1459,7 +1463,7 @@ button:disabled{opacity:.55;cursor:default}
     <a href="https://discord.gg/eMBXnKA3Pa" target="_blank" rel="noopener" style="color:#7ad3a1;text-decoration:none">Discord</a>
   </div>
 </form>
-<script>
+<script nonce="__CSP_NONCE__">
 var L = {
   uk:{title:'Вхід · Ledger',t1:'Вхід',t2:'Введіть пароль. Цей пристрій запам’ятається на рік.',ph:'Пароль',btn:'Увійти',err:'Введіть пароль',wrong:'Невірний пароль',otpWrong:'Невірний код 2FA',otpReq:'Введіть код 2FA',tooMany:'Забагато спроб — спробуйте пізніше',net:'Помилка мережі: ',ok:'Входимо…',forgot:'Забули пароль?',otp:'Код 2FA або код відновлення',recEmail:'Пошта для відновлення',recCode:'Код із листа',recNew:'Новий пароль (мін. 8 символів)',recDone:'Пароль змінено. Увійдіть із новим паролем.',recBadCode:'Невірний або прострочений код',recNoCfg:'Відновлення пароля не налаштоване',recSendFail:'Не вдалося надіслати лист',recShort:'Пароль має бути мінімум 8 символів'},
   en:{title:'Sign in · Ledger',t1:'Sign in',t2:'Enter the password. This device stays signed in for a year.',ph:'Password',btn:'Continue',err:'Enter the password',wrong:'Wrong password',otpWrong:'Wrong 2FA code',otpReq:'Enter the 2FA code',tooMany:'Too many attempts — try again later',net:'Network error: ',ok:'Signing in…',forgot:'Forgot password?',otp:'2FA code or recovery code',recEmail:'Recovery email',recCode:'Code from email',recNew:'New password (min 8 characters)',recDone:'Password reset. Sign in with the new password.',recBadCode:'Invalid or expired code',recNoCfg:'Password recovery is not configured',recSendFail:'Failed to send the email',recShort:'Password must be at least 8 characters'},
@@ -1537,6 +1541,17 @@ async function recoverPw(){
     else { alert(recErr(x, d2, r2.status)); }
   }catch(e){ alert(x.net + e.message); }
 }
+/* CSP: жодних inline-обробників — усе через addEventListener. */
+(function(){
+  var f = document.querySelector('form.box');
+  if(f) f.addEventListener('submit', function(ev){ go(ev); });
+  var fl = document.getElementById('forgotLink');
+  if(fl) fl.addEventListener('click', function(ev){ ev.preventDefault(); recoverPw(); });
+  ['uk','en','ru'].forEach(function(k){
+    var a = document.getElementById('l-' + k);
+    if(a) a.addEventListener('click', function(){ setL(k); });
+  });
+})();
 </script></body></html>"""
 
 
@@ -2335,11 +2350,15 @@ def _mailq_drop_known():
 
 
 def _imported_seed():
-    """Усе, що вже в черзі, вважаємо імпортованим: видалене не повертається."""
+    """Підняти стан черги та список імпортованого після старту.
+
+    ВАЖЛИВО: елементи, що ЛИШИЛИСЬ у черзі, НЕ позначаються імпортованими —
+    інакше необроблене замовлення зникає при наступному рестарті (інцидент
+    2026-12-02: FunPay-замовлення WPHYX4UH зникло без запису в P&L).
+    """
     _mailq_load()
     _imported_load()
     _mailq_drop_known()
-    _imported_mark([x.get("id") for x in (_mail_queue or []) if x.get("id")])
 
 
 def _mailq_add(item):
@@ -2774,7 +2793,14 @@ def _currency_rate_loop():
 
 
 def _cloud_dir():
-    """Папка хмарного бекапу: своя з налаштувань, інакше OneDrive\\GameTrackerBackups."""
+    """Папка хмарного бекапу: GT_CLOUD_DIR → своя з налаштувань → OneDrive\\GameTrackerBackups.
+
+    GT_CLOUD_DIR потрібен тестовим інстансам: інакше вони пишуть бекапи
+    в реальну OneDrive-папку оператора й перетирають бекап за той самий день.
+    """
+    env_dir = (os.environ.get("GT_CLOUD_DIR") or "").strip()
+    if env_dir:
+        return env_dir
     st = _read_json(SETTINGS_FILE, {}) or {}
     custom = (st.get("cloud_dir") or "").strip()
     if custom:
@@ -3057,6 +3083,8 @@ def do_backup():
     return {"ok": True, "files": made, "cloud": cloud}
 
 def _backup_loop():
+    if os.environ.get("GT_NO_BACKUP") == "1":
+        return
     while True:
         try:
             st = _read_json(SETTINGS_FILE, {}) or {}
@@ -4804,6 +4832,13 @@ def _inspect_backup_zip(raw, password=""):
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             names = z.namelist()
+            # захист від zip-бомби: ліміт на РОЗПАКОВАНИЙ розмір
+            try:
+                _unpacked = sum(int(i.file_size) for i in z.infolist())
+            except Exception:
+                raise ValueError("не вдалося перевірити розмір бекапу — відхилено")
+            if _unpacked > 80 * 1024 * 1024:
+                raise ValueError("бекап розпаковується завелико (>80 МБ)")
             manifest = {}
             if "manifest.json" in names:
                 manifest = json.loads(z.read("manifest.json").decode("utf-8"))
@@ -5095,15 +5130,20 @@ def _import_backup_zip(raw, password=""):
         names = set(zf.namelist())
         if not names:
             raise ValueError("zip порожній")
+        # Ліміти РАНІШЕ за будь-яке читання: zf.read() розпаковує повністю,
+        # тому 700 МБ manifest.json у 700 КБ файлі давав 1.1 ГБ RSS (Bug 2026-12-02).
+        _infos = zf.infolist()
+        total_unpacked = sum(int(i.file_size or 0) for i in _infos)
+        if total_unpacked > 80 * 1024 * 1024:
+            raise ValueError("zip розпаковується занадто сильно (>80 МБ)")
+        if any(int(i.file_size or 0) > 40 * 1024 * 1024 for i in _infos):
+            raise ValueError("файл у zip більший за 40 МБ")
         manifest = {}
         if "manifest.json" in names:
             try:
                 manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
             except Exception:
                 manifest = {}
-        total_unpacked = sum(i.file_size for i in zf.infolist())
-        if total_unpacked > 80 * 1024 * 1024:
-            raise ValueError("zip розпаковується занадто сильно (>80 МБ)")
         # 1) читання + перевірка sha256
         loaded_raw = {}
         for name in names:
@@ -5586,19 +5626,35 @@ def _icon_bytes(name):
     return _icons_cache[_key]
 
 
+_CSP_TEMPLATE = (
+    "default-src 'self'; "
+    "script-src 'self'{nonce}; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com data:; "
+    "img-src 'self' data:; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+
+
+def _csp_header(nonce):
+    """CSP із одноразовим nonce для inline <script nonce="...">.
+
+    'unsafe-inline' прибрано: скрипти виконуються лише з nonce (або 'self').
+    """
+    return _CSP_TEMPLATE.format(nonce=(" 'nonce-%s'" % nonce) if nonce else "")
+
+
+def _csp_nonce():
+    return os.urandom(16).hex()
+
+
 _SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
-    "Content-Security-Policy": (
-        "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' ; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src https://fonts.gstatic.com data:; "
-        "img-src 'self' data:; connect-src 'self'; "
-        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-    ),
+    # Для HTML із __CSP_NONCE__ _send підставляє nonce і надсилає власний заголовок.
+    "Content-Security-Policy": _CSP_TEMPLATE.format(nonce=""),
 }
 
 
@@ -5627,6 +5683,85 @@ _ROLE_DESTRUCTIVE = (
     "/api/mail/clear", "/api/import",
     "/api/inventory/delete", "/api/cashflow/delete",
 )
+
+
+class _BoundedHTTPServer(http.server.ThreadingHTTPServer):
+    """ThreadingHTTPServer з обмеженням одночасних з'єднань.
+
+    Кожне TCP-з'єднання = окремий потік, який тримається до 60 с; без ліміту
+    кілька десятків idle-конектів виснажують пам'ять/потоки (DoS).
+    GT_MAX_CONN регулює стелю (типово 48).
+    """
+    _max = max(16, int(os.environ.get("GT_MAX_CONN") or 128))
+    _per_ip = max(4, int(os.environ.get("GT_MAX_CONN_IP") or 24))
+    _slots = threading.BoundedSemaphore(_max)
+    _ip_lock = threading.Lock()
+    _ip_count = {}
+
+    def _ip_take(self, ip):
+        with self._ip_lock:
+            n = _BoundedHTTPServer._ip_count.get(ip, 0)
+            if n >= self._per_ip:
+                return False
+            _BoundedHTTPServer._ip_count[ip] = n + 1
+            return True
+
+    def _ip_drop(self, ip):
+        with self._ip_lock:
+            n = _BoundedHTTPServer._ip_count.get(ip, 0) - 1
+            if n <= 0:
+                _BoundedHTTPServer._ip_count.pop(ip, None)
+            else:
+                _BoundedHTTPServer._ip_count[ip] = n
+
+    @staticmethod
+    def _refuse(request):
+        """Чесно відповісти 503, а не мовчки закрити сокет (інакше Caddy віддає 502)."""
+        body = b'{"ok": false, "error": "server busy, retry"}'
+        try:
+            request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                            b"Content-Type: application/json; charset=utf-8\r\n"
+                            b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+                            b"Retry-After: 2\r\nConnection: close\r\n\r\n" + body)
+        except OSError:
+            pass
+        finally:
+            # Клієнт уже надіслав запит — без вичитування RST знищить наш 503.
+            try:
+                request.shutdown(socket.SHUT_WR)
+                request.settimeout(0.5)
+                while request.recv(4096):
+                    pass
+            except OSError:
+                pass
+            try:
+                request.close()
+            except OSError:
+                pass
+
+    def process_request(self, request, client_address):
+        ip = client_address[0] if client_address else ""
+        if not self._ip_take(ip):
+            self._refuse(request)
+            return
+        if not self._slots.acquire(blocking=False):
+            self._ip_drop(ip)
+            self._refuse(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            self._ip_drop(ip)
+            raise
+
+    def process_request_thread(self, request, client_address):
+        ip = client_address[0] if client_address else ""
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+            self._ip_drop(ip)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -5658,7 +5793,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception:
             peer = ""
         if peer in ("127.0.0.1", "::1") and os.environ.get("GT_TRUST_PROXY", "1") == "1":
-            return (self.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+            # send_error() може викликатись до parse_request() — тоді self.headers
+            # ще не існує (інакше AttributeError + подвійна відповідь, Bug 2026-12-02).
+            hdrs = getattr(self, "headers", None) or {}
+            try:
+                proto = (hdrs.get("X-Forwarded-Proto") or "").strip().lower()
+            except Exception:
+                proto = ""
+            return proto == "https"
         return False
 
     def _csrf_token_ok(self, token):
@@ -5864,7 +6006,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         дозволеними — вони не підпадають під CSRF.
         """
         origin = (self.headers.get("Origin") or "").strip()
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
         if not origin:
+            # Браузер завжди додає Origin до POST і Sec-Fetch-Site до кожного
+            # запиту. Тому: cross-site/same-site -> відмова; запит із cookie-
+            # сесією, але без Origin -> мусить мати CSRF-токен і бути same-origin
+            # (адресний рядок). Без cookie (curl, Basic, CLI) CSRF не застосовний.
+            if site in ("cross-site", "same-site"):
+                return False
+            if (self._cookie("gt_device") or self._cookie("gt_member")
+                    or self._cookie("gt_admin")):
+                return bool(self._csrf_check()) and site in ("same-origin", "none", "")
             return True
         if not self._csrf_check():
             return False
@@ -5874,6 +6026,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return False
         host = (self.headers.get("Host") or "").strip().lower()
         return bool(host) and netloc == host
+
+    def _cross_site(self):
+        """True, якщо запит ініційовано з іншого сайту (браузер сам це каже)."""
+        return (self.headers.get("Sec-Fetch-Site") or "").strip().lower() in ("cross-site", "same-site")
 
     def _device_token(self):
         """Підписаний токен пристрою (щоб не вводити пароль щоразу)."""
@@ -6140,10 +6296,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self._head_only = True
+        if not self._desktop_host_ok():
+            return
         try:
             self._route_get()
-        except Exception:
-            pass
+        except Exception as e:
+            _log_error("HEAD " + self.path, e)
 
     def do_GET(self):
         if not self._desktop_host_ok():
@@ -6153,13 +6311,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception as e:
             _log_error("GET " + self.path, e)
             try:
-                _log_error("POST " + self.path, e)
                 self._json({"ok": False, "error": "internal error"}, code=500)
             except Exception:
                 pass
 
     def _route_get(self):
         p = self.path.split("?")[0]
+        # GET не має змінювати стан: ?refresh=1 ходить у мережу й пише кеші,
+        # /api/backup/export створював backup_password, /api/taobao/agent-config —
+        # collector_token. Посилання з чужого сайту (SameSite=Lax шле cookie при
+        # топ-навігації) не повинно це запускати (Bug 2026-12-02).
+        if p.startswith("/api/") and p != "/api/health" and self._cross_site():
+            self._json({"ok": False, "error": "cross-site запит відхилено"}, code=403)
+            return
         # health — без пароля: для uptime-моніторингу (жодних даних не віддає)
         if p == "/api/health":
             self._json({"ok": True, "version": APP_VERSION,
@@ -6498,7 +6662,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             data = _report_csv(rep, (qs.get("lang") or ["uk"])[0]).encode("utf-8")
             self._send(200, "text/csv", data, extra={
                 "Content-Disposition":
-                'attachment; filename="report_%s.csv"' % rep.get("month")})
+                'attachment; filename="report_%s.csv"'
+                % re.sub(r"[^0-9A-Za-z_-]", "", str(rep.get("month") or ""))[:20]})
         elif p == "/api/taobao/agent-config":
             _sec = _read_json(SECRETS_FILE, {}) or {}
             tok = os.environ.get("GT_COLLECTOR_TOKEN") or str(_sec.get("collector_token") or "")
@@ -6519,12 +6684,24 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         elif p == "/api/analytics":
             self._json(_analytics())
         elif p == "/api/backup/export":
+            # GET не має створювати секретів: інакше будь-яке посилання з чужого
+            # сайту (SameSite=Lax шле cookie при топ-навігації) генерує новий
+            # backup_password у .gt_secrets.json (Bug 2026-12-02).
+            if (self.headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
+                self._json({"ok": False, "error": "cross-site запит відхилено"}, code=403)
+                return
             try:
                 data, _manifest = _build_backup_zip()
                 _st_exp = _read_json(SETTINGS_FILE, {}) or {}
                 _ext = ".zip"
                 if bool(_st_exp.get("backup_encrypt", True)):
-                    data = _encrypt_backup(data, _ensure_backup_password())
+                    _pw_exp = _backup_password()
+                    if not _pw_exp:
+                        self._json({"ok": False, "error":
+                                    "бекап-пароль ще не створено — зроби бекап у "
+                                    "Налаштуваннях (експорт по GET його не створює)"}, code=409)
+                        return
+                    data = _encrypt_backup(data, _pw_exp)
                     _ext = ".zip.enc"
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, code=500); return
@@ -7085,13 +7262,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                 # Hapus cookie selalu; revoke global HANYA jika pemanggil punya sesi
                 # yang valid. Endpoint ini publik, jadi tanpa cek ini siapa pun bisa
                 # melogout semua perangkat (nuisance/DoS).
-                _has_session = False
+                # Глобальний відклик — лише власник. Учасник команди (viewer)
+                # інакше міг викинути власника з усіх пристроїв (Bug 2026-12-02).
+                _is_owner = False
                 try:
-                    _has_session = bool(self._device_ok() or self._auth_ok()
-                                        or (self._member() is not None))
+                    _is_owner = (bool(self._device_ok() or self._auth_ok())
+                                 and self._role() == "owner")
                 except Exception:
-                    _has_session = False
-                if _has_session:
+                    _is_owner = False
+                if _is_owner:
                     try:
                         _revoke_sessions()
                         _audit("auth.logout", revoke_all=True)
@@ -8584,6 +8763,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
 
     def _send(self, code, ct, data, extra=None):
         if isinstance(data, str): data = data.encode()
+        nonce = ""
+        # Підстановка nonce — ТІЛЬКИ для HTML: інакше випадковий рядок
+        # __CSP_NONCE__ у даних (назва угоди, .md у /docs, CSV) переписувався б
+        # у кожній відповіді й зберігався б назад у файли (Bug 2026-12-02).
+        if "text/html" in (ct or "").lower() and b"__CSP_NONCE__" in data:
+            nonce = _csp_nonce()
+            data = data.replace(b"__CSP_NONCE__", nonce.encode("ascii"))
+            extra = dict(extra or {})
+            extra["Content-Security-Policy"] = _csp_header(nonce)
         dev_cookie = None
         if getattr(self, "_device_cookie", False) and code == 200:
             self._device_cookie = False
@@ -8609,6 +8797,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             for k, v in _SECURITY_HEADERS.items():
                 if k == "Cache-Control" and extra and "Cache-Control" in extra:
                     continue          # іконкам дозволяємо кеш
+                if k == "Content-Security-Policy" and extra and "Content-Security-Policy" in extra:
+                    continue          # HTML-відповідь несе власний CSP із nonce
                 self.send_header(k, v)
             if self._is_https():
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
@@ -8622,6 +8812,43 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             self.wfile.flush()
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             pass
+
+    def send_error(self, code, message=None, explain=None):
+        """Стандартні сторінки помилок (501 unsupported method, 400 malformed,
+        414/431 від parse_request) теж мусять нести security-заголовки.
+
+        Пишемо відповідь руками: на етапі помилки розбору запиту частина
+        атрибутів BaseHTTPRequestHandler ще не існує, а stdlib-шлях через
+        send_response()/log_request() падає або дублює заголовки (Bug 2026-12-02).
+        """
+        try:
+            code_i = int(code)
+        except Exception:
+            code_i = 500
+        try:
+            reason = self.responses.get(code_i, ("Error",))[0]
+        except Exception:
+            reason = "Error"
+        body = (message or ("HTTP %d %s" % (code_i, reason))).encode("utf-8", "replace")
+        if getattr(self, "_head_only", False):
+            body = b""
+        try:
+            head = ("HTTP/1.1 %d %s\r\n" % (code_i, reason)).encode("latin-1", "replace")
+            head += b"Content-Type: text/plain; charset=utf-8\r\n"
+            head += ("Content-Length: %d\r\n" % len(body)).encode("latin-1")
+            head += b"Connection: close\r\n"
+            for _k, _v in _SECURITY_HEADERS.items():
+                try:
+                    head += ("%s: %s\r\n" % (_k, _v)).encode("latin-1", "replace")
+                except Exception:
+                    continue
+            self.wfile.write(head + b"\r\n" + body)
+            self.wfile.flush()
+        except Exception:
+            try:
+                super().send_error(code, message, explain)
+            except Exception:
+                pass
 
     def _json(self, obj, code=200, extra=None):
         """JSON + gzip + ETag: 970 КБ відповіді стискаються в ~8 разів,
@@ -10083,8 +10310,12 @@ def main():
         print(f"  ⚠ Compare index: {e}", flush=True)
 
     Handler.html_bytes = _render_html().encode("utf-8")
+    if b"__CSP_NONCE__" not in Handler.html_bytes:
+        print("  ❌ ui.py без nonce-плейсхолдера: script-src 'self' заблокує всі "
+              "inline-скрипти (порожня сторінка). Перевір, що ui.py відповідає "
+              "CSP-релізу.", flush=True)
     try:
-        srv = http.server.ThreadingHTTPServer((BIND, PORT), Handler)
+        srv = _BoundedHTTPServer((BIND, PORT), Handler)
     except OSError as e:
         print(f"  ❌ Could not bind {BIND}:{PORT} — {e}")
         print("     Close the other tracker instance or set PORT=8766")

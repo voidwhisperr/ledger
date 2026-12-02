@@ -15,12 +15,132 @@ HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ledger</title>
-<script>window.__GT_LANG__="__GT_LANG_VALUE__";</script>
+<script nonce="__CSP_NONCE__">window.__GT_LANG__="__GT_LANG_VALUE__";</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ledger">
 <meta name="theme-color" content="#0d1017">
-<script>window.__pwaEarly=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaEarly=e;});</script>
+<script nonce="__CSP_NONCE__">window.__pwaEarly=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaEarly=e;});</script>
+<!-- ═══ CSP: делеговані обробники (data-act) замість inline on* ═══ -->
+<script nonce="__CSP_NONCE__">
+/* Диспетчер подій. Розмітка несе data-act="назва" (клік) або
+   data-change / data-input / data-keydown / data-blur, аргументи — JSON
+   у data-args. Виконується ACTS[name].apply(el, args), тому this = елемент
+   (як в inline-обробника). Токени в data-args:
+     "@el"      → сам елемент
+     "@event"   → подія, що прийшла в диспетчер
+     "@value"   → el.value
+     "@checked" → el.checked (boolean)
+   Жодного eval/new Function: обробники — звичайні функції з ACTS. */
+const ACTS = Object.create(null);
+const ACT_ATTR = {click:"data-act", change:"data-change", input:"data-input",
+                  keydown:"data-keydown", blur:"data-blur"};
+function actArgs(el, ev, attr){
+  /* аргументи можуть бути свої для кожної події: data-keydown-args */
+  const raw = (attr && el.getAttribute(attr + "-args")) || el.getAttribute("data-args");
+  if(!raw) return [];
+  let list;
+  try{ list = JSON.parse(raw); }catch(e){ return []; }
+  if(!Array.isArray(list)) list = [list];
+  /* {$s:"…"} — це ЛІТЕРАЛЬНИЙ рядок, а не токен: так користувацьке значення,
+     що випадково дорівнює "@checked", не стане boolean (Bug 2026-12-02). */
+  return list.map(v => {
+    if(v && typeof v === "object" && !Array.isArray(v) && typeof v.$s === "string") return v.$s;
+    return v === "@el" ? el : v === "@event" ? ev
+         : v === "@value" ? el.value : v === "@checked" ? !!el.checked : v;
+  });
+}
+function actRun(el, ev, attr){
+  const name = el.getAttribute(attr);
+  if(!name) return;
+  const fn = ACTS[name];
+  if(typeof fn !== "function"){ console.warn("act: немає обробника «" + name + "»"); return; }
+  try{ fn.apply(el, actArgs(el, ev, attr)); }
+  catch(err){ console.error("act «" + name + "»:", err); }
+}
+for(const _ev of Object.keys(ACT_ATTR)){
+  const _attr = ACT_ATTR[_ev];
+  document.addEventListener(_ev, ev => {
+    const t = ev.target;
+    const el = (t && t.closest) ? t.closest("[" + _attr + "]") : null;
+    if(el) actRun(el, ev, _attr);
+  }, _ev === "blur");   /* blur не спливає — фаза перехоплення */
+}
+window.__acts = ACTS;
+
+/* Обгортки для колишніх inline-виразів (не простий виклик одного fn(...)). */
+function reloadPage(){ location.reload(); }
+function tabEl(name){ return document.getElementById("tab-btn-" + name); }
+function navMail(){ sw("mail", this); loadMailQueue(); }
+function navChannels(){ sw("channels", this); loadPlatforms(); loadEldorado(); }
+function navSupply(){ sw("supply", this); loadSupply(); }
+function navBuy(){ sw("buy", this); loadBuyList(true); }
+function navTaobao(){ sw("taobao", this); loadTaobao(); }
+function navInventory(){ sw("inventory", this); loadInventory(); }
+function navStats(){ sw("stats", this); renderStats(); setTimeout(renderRevenueChart, 80); }
+function navPlus(){ sw("plus", this); loadPlus(); }
+function navSetup(){ sw("setup", this); loadBackupList(); loadSettings(); loadMobile(); initDesktopPrefs(); }
+function ovGoTracker(){ sw("tracker", tabEl("tracker")); }
+function ovGoChannels(){ sw("channels", tabEl("channels")); loadPlatforms(true); }
+function ovGoTaobao(){ sw("taobao", tabEl("taobao")); }
+function ovGoMail(){ sw("mail", tabEl("mail")); loadMailQueue(); }
+function plFeeInput(){ plClearErr(this); updateFeePreview(); }
+function plRangeChange(){ toggleCustomDateRange(); renderPurchases(); }
+function dealClearAll(){ if(confirm(t("deal.clearConfirm"))){ purchases = []; savePL(); renderPurchases(); } }
+function edPageReset(){ edPg = 1; renderEldorado(); }
+function edRangeChange(){ toggleEdRange(); edPg = 1; renderEldorado(); }
+function tbHowOpen(){ const el = document.getElementById("tbHow"); if(!el) return; el.open = true; el.scrollIntoView({behavior:"smooth"}); }
+function tbSetGame(){ tbGame = this.value; renderTaobao(); }
+function tbSetSeg(){ tbSeg = this.value; renderTaobao(); }
+function tbSetRegion(){ tbRegion = this.value; renderTaobao(); }
+function tbSetSort(){ tbSort = this.value; renderTaobao(); }
+function pwaBackdropClose(ev){ if(ev && ev.target === this) closePwaHelp(); }
+function pwaHelpClose(ev){ if(ev) ev.preventDefault(); closePwaHelp(); return false; }
+function diagAndTokens(){ diagLoad(); tokensCheck(); }
+function closeBulkRename(){ const m = g("bulkRenameModal"); if(m) m.style.display = "none"; }
+function closeBulkFee(){ const m = g("bulkFeeModal"); if(m) m.style.display = "none"; }
+function cmdkBackdrop(ev){ if(ev && ev.target === this) closeCmdk(); }
+function tbShowAllNow(){ tbShowAll = true; renderTaobao(); }
+function printPage(){ window.print(); }
+/* Експорт по GET не створює бекап-пароль (навмисно) — тому спершу робимо
+   бекап (він і створює ключ), потім віддаємо файл. href лишається як fallback. */
+function backupExport(ev){
+  if(ev) ev.preventDefault();
+  const go = () => { location.href = '/api/backup/export'; };
+  try{
+    fetch('/api/backup/run', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+      .then(go, go);
+  }catch(e){ go(); }
+}
+function closeEdModal(){ const m = document.getElementById("edModal"); if(m) m.remove(); }
+function cmdkKeys(ev){
+  if(!ev) return;
+  if(ev.key === "Escape") closeCmdk();
+  if(ev.key === "Enter"){
+    const b = document.querySelector("#cmdkList .cmdk-item");
+    if(b) b.click();
+  }
+}
+
+
+/* Обгортки для колишніх inline-виразів (не простий виклик). */
+
+function actAttr(name, args, ev){
+  const attr = ev ? ("data-" + ev) : "data-act";
+  /* Рядки, що збігаються з токенами, загортаємо в {$s}, щоб дані користувача
+     ніколи не інтерпретувалися як токен. */
+  const TOK = {"@el":1, "@event":1, "@value":1, "@checked":1};
+  /* {tok:"@value"} — явний токен; рядок, що просто збігається з токеном, — дані. */
+  const payload = JSON.stringify((args || []).map(v =>
+    (v && typeof v === "object" && typeof v.tok === "string") ? v.tok
+    : (typeof v === "string" && TOK[v]) ? {"$s": v} : v));
+  const safe = String(name).replace(/[^A-Za-z0-9_$]/g, "");
+  if(payload === "[]") return attr + '="' + safe + '"';
+  const json = String(payload).replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+                              .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return attr + '="' + safe + '" data-args="' + json + '"';
+}
+</script>
 <link rel="manifest" href="/manifest.json?v=5">
 <link rel="icon" href="/app-icon-32.png?v=14" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/app-icon.svg?v=14">
@@ -652,15 +772,15 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <h1 id="hdrTitle"><span id="hdrName">Ledger</span><span id="planBadge" style="display:none">+</span><span data-i18n="hdr.sub">УГОДИ · СКЛАД · АНАЛІТИКА</span></h1>
   </div>
   <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">
-    <button class="langbtn" id="langUk" onclick="setLang('uk')" title="Українська">UA</button>
-    <button class="langbtn" id="langEn" onclick="setLang('en')" title="English">EN</button>
-    <button class="langbtn" id="langRu" onclick="setLang('ru')" title="Русский">RU</button>
+    <button class="langbtn" id="langUk" data-act="setLang" data-args='["uk"]' title="Українська">UA</button>
+    <button class="langbtn" id="langEn" data-act="setLang" data-args='["en"]' title="English">EN</button>
+    <button class="langbtn" id="langRu" data-act="setLang" data-args='["ru"]' title="Русский">RU</button>
     <a class="social tg" href="https://t.me/ledger_os" target="_blank" rel="noopener" title="Ledger OS — Telegram"><svg viewBox="0 0 24 24"><use href="#ic-tg"/></svg><span>Telegram</span></a>
     <a class="social dc" href="https://discord.gg/eMBXnKA3Pa" target="_blank" rel="noopener" title="Ledger OS — Discord"><svg viewBox="0 0 24 24"><use href="#ic-dc"/></svg><span>Discord</span></a>
-    <button class="btn" onclick="location.reload()" title="Оновити сторінку" style="padding:7px 12px">↺</button>
+    <button class="btn" data-act="reloadPage" title="Оновити сторінку" style="padding:7px 12px">↺</button>
   </div>
 </header>
-<div id="orderBanner"><span style="font-size:17px">🔔</span><b id="orderBannerText" data-i18n="order.new">Нове замовлення</b><button class="btn gr" style="padding:5px 10px;font-size:11px" onclick="goOrders()" data-i18n="order.open">Відкрити</button></div>
+<div id="orderBanner"><span style="font-size:17px">🔔</span><b id="orderBannerText" data-i18n="order.new">Нове замовлення</b><button class="btn gr" style="padding:5px 10px;font-size:11px" data-act="goOrders" data-i18n="order.open">Відкрити</button></div>
 
 <div id="onb" class="onb" role="dialog" aria-modal="true" aria-labelledby="onbTitle" aria-hidden="true" style="display:none">
   <div class="onb-card">
@@ -668,52 +788,52 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <h2 id="onbTitle">Welcome to Ledger</h2>
     <div id="onbBody"></div>
     <div class="onb-actions">
-      <button class="btn" onclick="onbSkip()" id="onbSkip">Skip</button>
-      <button class="btn gr" onclick="onbNext()" id="onbNext">Next →</button>
+      <button class="btn" data-act="onbSkip" id="onbSkip">Skip</button>
+      <button class="btn gr" data-act="onbNext" id="onbNext">Next →</button>
     </div>
   </div>
 </div>
 
 <div class="tabs" role="tablist" aria-label="Розділи" data-i18n-aria="nav.sections">
-  <div class="tab on" id="tab-btn-overview" role="tab" tabindex="0" aria-selected="true" aria-controls="tab-overview" onclick="sw('overview',this)"><svg class="ic"><use href="#ic-grid"/></svg><span data-i18n="nav.overview">Огляд</span></div>
-  <div class="tab" id="tab-btn-tracker" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-tracker" onclick="sw('tracker',this)"><svg class="ic"><use href="#ic-receipt"/></svg><span data-i18n="nav.deals">Угоди</span></div>
-  <div class="tab" id="tab-btn-mail" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-mail" onclick="sw('mail',this);loadMailQueue()"><svg class="ic"><use href="#ic-inbox"/></svg><span data-i18n="nav.orders">Замовлення</span><span id="mailBadge"></span></div>
-  <div class="tab" id="tab-btn-channels" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-channels" onclick="sw('channels',this);loadPlatforms();loadEldorado()"><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="nav.channels">Канали</span></div>
+  <div class="tab on" id="tab-btn-overview" role="tab" tabindex="0" aria-selected="true" aria-controls="tab-overview" data-act="sw" data-args='["overview", "@el"]'><svg class="ic"><use href="#ic-grid"/></svg><span data-i18n="nav.overview">Огляд</span></div>
+  <div class="tab" id="tab-btn-tracker" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-tracker" data-act="sw" data-args='["tracker", "@el"]'><svg class="ic"><use href="#ic-receipt"/></svg><span data-i18n="nav.deals">Угоди</span></div>
+  <div class="tab" id="tab-btn-mail" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-mail" data-act="navMail"><svg class="ic"><use href="#ic-inbox"/></svg><span data-i18n="nav.orders">Замовлення</span><span id="mailBadge"></span></div>
+  <div class="tab" id="tab-btn-channels" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-channels" data-act="navChannels"><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="nav.channels">Канали</span></div>
   <div class="tsep" role="presentation" aria-hidden="true"></div>
-  <div class="tab" id="tab-btn-supply" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-supply" onclick="sw('supply',this);loadSupply()"><svg class="ic"><use href="#ic-box"/></svg><span data-i18n="nav.catalog">Каталог</span></div>
-  <div class="tab" id="tab-btn-buy" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-buy" onclick="sw('buy',this);loadBuyList(true)"><svg class="ic"><use href="#ic-cart"/></svg><span data-i18n="nav.plan">План</span></div>
-  <div class="tab" id="tab-btn-taobao" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-taobao" onclick="sw('taobao',this);loadTaobao()"><svg class="ic"><use href="#ic-tag"/></svg><span data-i18n="nav.taobao">Taobao</span></div>
-  <div class="tab" id="tab-btn-inventory" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-inventory" onclick="sw('inventory',this);loadInventory()"><svg class="ic"><use href="#ic-layers"/></svg><span data-i18n="nav.inventory">Інвентар</span></div>
+  <div class="tab" id="tab-btn-supply" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-supply" data-act="navSupply"><svg class="ic"><use href="#ic-box"/></svg><span data-i18n="nav.catalog">Каталог</span></div>
+  <div class="tab" id="tab-btn-buy" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-buy" data-act="navBuy"><svg class="ic"><use href="#ic-cart"/></svg><span data-i18n="nav.plan">План</span></div>
+  <div class="tab" id="tab-btn-taobao" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-taobao" data-act="navTaobao"><svg class="ic"><use href="#ic-tag"/></svg><span data-i18n="nav.taobao">Taobao</span></div>
+  <div class="tab" id="tab-btn-inventory" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-inventory" data-act="navInventory"><svg class="ic"><use href="#ic-layers"/></svg><span data-i18n="nav.inventory">Інвентар</span></div>
   <div class="tsep" role="presentation" aria-hidden="true"></div>
-  <div class="tab" id="tab-btn-stats" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-stats" onclick="sw('stats',this);renderStats();setTimeout(renderRevenueChart,80)"><svg class="ic"><use href="#ic-chart"/></svg><span data-i18n="nav.analytics">Аналітика</span></div>
-  <div class="tab" id="tab-btn-plus" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-plus" onclick="sw('plus',this);loadPlus()"><span style="font-size:14px;font-weight:900;color:var(--gr)">✦</span><span data-i18n="nav.plus">Ledger+</span></div>
-  <div class="tab" id="tab-btn-setup" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-setup" aria-label="Налаштування" data-i18n-aria="nav.settings" onclick="sw('setup',this);loadBackupList();loadSettings();loadMobile();initDesktopPrefs()"><svg class="ic"><use href="#ic-gear"/></svg></div>
+  <div class="tab" id="tab-btn-stats" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-stats" data-act="navStats"><svg class="ic"><use href="#ic-chart"/></svg><span data-i18n="nav.analytics">Аналітика</span></div>
+  <div class="tab" id="tab-btn-plus" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-plus" data-act="navPlus"><span style="font-size:14px;font-weight:900;color:var(--gr)">✦</span><span data-i18n="nav.plus">Ledger+</span></div>
+  <div class="tab" id="tab-btn-setup" role="tab" tabindex="0" aria-selected="false" aria-controls="tab-setup" aria-label="Налаштування" data-i18n-aria="nav.settings" data-act="navSetup"><svg class="ic"><use href="#ic-gear"/></svg></div>
 </div>
 
 <nav id="mnav" aria-label="Mobile navigation">
-  <button type="button" class="mn on" data-tab="overview" onclick="mnavGo('overview')"><svg class="ic"><use href="#ic-grid"/></svg><span data-i18n="nav.overview">Огляд</span></button>
-  <button type="button" class="mn" data-tab="tracker" onclick="mnavGo('tracker')"><svg class="ic"><use href="#ic-receipt"/></svg><span data-i18n="nav.deals">Угоди</span></button>
-  <button type="button" class="mn" data-tab="mail" onclick="mnavGo('mail')"><svg class="ic"><use href="#ic-inbox"/></svg><span data-i18n="nav.orders">Замовлення</span></button>
-  <button type="button" class="mn" data-tab="inventory" onclick="mnavGo('inventory')"><svg class="ic"><use href="#ic-layers"/></svg><span data-i18n="nav.inventory">Інвентар</span></button>
-  <button type="button" class="mn" data-tab="stats" onclick="mnavGo('stats')"><svg class="ic"><use href="#ic-chart"/></svg><span data-i18n="nav.analytics">Аналітика</span></button>
-  <button type="button" class="mn" data-tab="more" id="mnMore" aria-expanded="false" aria-controls="mnavMore" onclick="mnavMoreToggle(event)"><span style="font-size:18px;line-height:1;font-weight:800">⋯</span><span data-i18n="nav.more">Ще</span></button>
+  <button type="button" class="mn on" data-tab="overview" data-act="mnavGo" data-args='["overview"]'><svg class="ic"><use href="#ic-grid"/></svg><span data-i18n="nav.overview">Огляд</span></button>
+  <button type="button" class="mn" data-tab="tracker" data-act="mnavGo" data-args='["tracker"]'><svg class="ic"><use href="#ic-receipt"/></svg><span data-i18n="nav.deals">Угоди</span></button>
+  <button type="button" class="mn" data-tab="mail" data-act="mnavGo" data-args='["mail"]'><svg class="ic"><use href="#ic-inbox"/></svg><span data-i18n="nav.orders">Замовлення</span></button>
+  <button type="button" class="mn" data-tab="inventory" data-act="mnavGo" data-args='["inventory"]'><svg class="ic"><use href="#ic-layers"/></svg><span data-i18n="nav.inventory">Інвентар</span></button>
+  <button type="button" class="mn" data-tab="stats" data-act="mnavGo" data-args='["stats"]'><svg class="ic"><use href="#ic-chart"/></svg><span data-i18n="nav.analytics">Аналітика</span></button>
+  <button type="button" class="mn" data-tab="more" id="mnMore" aria-expanded="false" aria-controls="mnavMore" data-act="mnavMoreToggle" data-args='["@event"]'><span style="font-size:18px;line-height:1;font-weight:800">⋯</span><span data-i18n="nav.more">Ще</span></button>
 </nav>
 <div id="mnavMore" role="group" aria-label="Розділи" data-i18n-aria="nav.sections">
-  <button type="button" class="mn-more-item" data-tab="channels" onclick="mnavGo('channels')"><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="nav.channels">Канали</span></button>
-  <button type="button" class="mn-more-item" data-tab="supply" onclick="mnavGo('supply')"><svg class="ic"><use href="#ic-box"/></svg><span data-i18n="nav.catalog">Каталог</span></button>
-  <button type="button" class="mn-more-item" data-tab="buy" onclick="mnavGo('buy')"><svg class="ic"><use href="#ic-cart"/></svg><span data-i18n="nav.plan">План</span></button>
-  <button type="button" class="mn-more-item" data-tab="taobao" onclick="mnavGo('taobao')"><svg class="ic"><use href="#ic-tag"/></svg><span data-i18n="nav.taobao">Taobao</span></button>
-  <button type="button" class="mn-more-item" data-tab="plus" onclick="mnavGo('plus')"><span style="font-size:14px;font-weight:900;color:var(--gr)">✦</span><span data-i18n="nav.plus">Ledger+</span></button>
-  <button type="button" class="mn-more-item" data-tab="setup" onclick="mnavGo('setup')"><svg class="ic"><use href="#ic-gear"/></svg><span data-i18n="nav.settings">Налаштування</span></button>
+  <button type="button" class="mn-more-item" data-tab="channels" data-act="mnavGo" data-args='["channels"]'><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="nav.channels">Канали</span></button>
+  <button type="button" class="mn-more-item" data-tab="supply" data-act="mnavGo" data-args='["supply"]'><svg class="ic"><use href="#ic-box"/></svg><span data-i18n="nav.catalog">Каталог</span></button>
+  <button type="button" class="mn-more-item" data-tab="buy" data-act="mnavGo" data-args='["buy"]'><svg class="ic"><use href="#ic-cart"/></svg><span data-i18n="nav.plan">План</span></button>
+  <button type="button" class="mn-more-item" data-tab="taobao" data-act="mnavGo" data-args='["taobao"]'><svg class="ic"><use href="#ic-tag"/></svg><span data-i18n="nav.taobao">Taobao</span></button>
+  <button type="button" class="mn-more-item" data-tab="plus" data-act="mnavGo" data-args='["plus"]'><span style="font-size:14px;font-weight:900;color:var(--gr)">✦</span><span data-i18n="nav.plus">Ledger+</span></button>
+  <button type="button" class="mn-more-item" data-tab="setup" data-act="mnavGo" data-args='["setup"]'><svg class="ic"><use href="#ic-gear"/></svg><span data-i18n="nav.settings">Налаштування</span></button>
 </div>
 
 <div id="tab-overview" class="tc on" role="tabpanel" aria-labelledby="tab-btn-overview">
   <div class="panel">
     <div class="ph"><span data-i18n="ov.today">Сьогодні</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn" onclick="sw('tracker',document.querySelectorAll('.tab')[1])"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="ov.add">Угода</span></button>
-        <button class="btn" onclick="sw('channels',document.querySelectorAll('.tab')[3]);loadPlatforms(true)"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="ov.channels">Канали</span></button>
-        <button class="btn" onclick="sw('taobao',document.querySelectorAll('.tab')[6])"><span>Taobao</span></button>
+        <button class="btn" data-act="ovGoTracker"><svg class="ic"><use href="#ic-plus"/></svg><span data-i18n="ov.add">Угода</span></button>
+        <button class="btn" data-act="ovGoChannels"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="ov.channels">Канали</span></button>
+        <button class="btn" data-act="ovGoTaobao"><span>Taobao</span></button>
       </div>
     </div>
     <div class="ov-tiles">
@@ -727,10 +847,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div class="ph"><span>🚀 <span data-i18n="qs.title">Швидкий старт</span></span></div>
     <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="qs.hint">Ще немає угод. Почни з однієї з дій — дані одразу з’являться в огляді.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">
-      <button class="btn gr" style="padding:12px" onclick="sw('tracker',document.querySelectorAll('.tab')[1])">➕ <span data-i18n="qs.deal">Додати угоду</span></button>
-      <button class="btn" style="padding:12px" onclick="sw('channels',document.querySelectorAll('.tab')[3]);loadPlatforms(true)">🔗 <span data-i18n="qs.channels">Підключити канал</span></button>
-      <button class="btn" style="padding:12px" onclick="sw('mail',document.querySelectorAll('.tab')[2]);loadMailQueue()">📥 <span data-i18n="qs.orders">Імпорт замовлень</span></button>
-      <button class="btn" style="padding:12px" onclick="createDemoOrder()">🧪 <span data-i18n="qs.demo">Демо-замовлення</span></button>
+      <button class="btn gr" style="padding:12px" data-act="ovGoTracker">➕ <span data-i18n="qs.deal">Додати угоду</span></button>
+      <button class="btn" style="padding:12px" data-act="ovGoChannels">🔗 <span data-i18n="qs.channels">Підключити канал</span></button>
+      <button class="btn" style="padding:12px" data-act="ovGoMail">📥 <span data-i18n="qs.orders">Імпорт замовлень</span></button>
+      <button class="btn" style="padding:12px" data-act="createDemoOrder">🧪 <span data-i18n="qs.demo">Демо-замовлення</span></button>
     </div>
   </div>
   <div class="panel">
@@ -749,11 +869,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel" style="padding:14px 16px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <div class="seg" id="chSeg">
-        <button class="seg-b on" onclick="chView('bal')"><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="ch.bal">Баланси</span></button>
-        <button class="seg-b" onclick="chView('ed')"><svg class="ic"><use href="#ic-receipt"/></svg><span>Eldorado — продажі</span></button>
+        <button class="seg-b on" data-act="chView" data-args='["bal"]'><svg class="ic"><use href="#ic-store"/></svg><span data-i18n="ch.bal">Баланси</span></button>
+        <button class="seg-b" data-act="chView" data-args='["ed"]'><svg class="ic"><use href="#ic-receipt"/></svg><span>Eldorado — продажі</span></button>
       </div>
       <div style="flex:1"></div>
-      <button class="btn" onclick="loadPlatforms(true)"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="ch.refresh">Оновити</span></button>
+      <button class="btn" data-act="loadPlatforms" data-args='[true]'><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="ch.refresh">Оновити</span></button>
     </div>
   </div>
 </div>
@@ -762,68 +882,68 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <!-- Додати запис -->
   <div class="panel pl-form" id="plFormPanel">
     <div class="ph"><span data-i18n="ph.newDeal">+ НОВИЙ ПРОДАЖ</span>
-      <button type="button" class="btn pl-more-btn" id="plMoreBtn" aria-expanded="false" aria-controls="plAdvanced" onclick="plToggleMore()">⚙ <span data-i18n="f.moreOptions">Більше опцій</span> <span class="pl-more-chev" aria-hidden="true">▾</span></button>
+      <button type="button" class="btn pl-more-btn" id="plMoreBtn" aria-expanded="false" aria-controls="plAdvanced" data-act="plToggleMore">⚙ <span data-i18n="f.moreOptions">Більше опцій</span> <span class="pl-more-chev" aria-hidden="true">▾</span></button>
     </div>
     <div id="plHelper" data-i18n="f.helper">Заповніть гру, ціну купівлі й продажу — цього достатньо. Комісія застосується автоматично.</div>
 <div class="pl-adv-note" style="font-size:10.5px;color:var(--mu);margin:-6px 0 10px" data-i18n="f.currencyHint">Суми вводяться у валюті угоди. Курс — скільки одиниць валюти за 1 USD; він зберігається для історії.</div>
     <div id="invSellBanner" style="display:none;margin:0 0 10px;padding:8px 11px;border:1px solid var(--gr);border-radius:8px;background:color-mix(in srgb,var(--gr) 8%,transparent);font-size:12px;display:none;align-items:center;gap:8px">
       <span>📦 <b data-i18n="inv.sellFromStock">Продаж зі складу:</b> <span id="invSellText"></span></span>
-      <button class="btn" style="margin-left:auto;padding:3px 8px;font-size:11px" onclick="clearInvSell()">✕</button>
+      <button class="btn" style="margin-left:auto;padding:3px 8px;font-size:11px" data-act="clearInvSell">✕</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.title">НАЗВА (необов.)</div>
-        <input id="plTitle" data-i18n-aria="f.title" data-i18n-ph="ph.dealTitle" placeholder="напр. Arknights Starter" style="width:220px" oninput="applyProfileFee()">
+        <input id="plTitle" data-i18n-aria="f.title" data-i18n-ph="ph.dealTitle" placeholder="напр. Arknights Starter" style="width:220px" data-input="applyProfileFee">
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.platform">ПЛАТФОРМА</div>
         <input type="hidden" id="plPlatform" value="zeusx">
         <div class="psel" id="plPlatSel">
-          <button type="button" class="psel-btn" data-i18n-aria="f.platform" onclick="plPlatToggle(event)">
+          <button type="button" class="psel-btn" data-i18n-aria="f.platform" data-act="plPlatToggle" data-args='["@event"]'>
             <img class="psel-logo" id="plPlatLogo" src="/logo/zeusx.png" alt="">
             <span id="plPlatName">ZeusX</span><span class="car">▾</span>
           </button>
           <div class="psel-list">
-            <div class="psel-opt on" data-val="zeusx" onclick="plPlatPick('zeusx')">
+            <div class="psel-opt on" data-val="zeusx" data-act="plPlatPick" data-args='["zeusx"]'>
               <img class="psel-logo" src="/logo/zeusx.png" alt=""><span>ZeusX</span><span class="fee">−5–10%</span></div>
-            <div class="psel-opt" data-val="funpay" onclick="plPlatPick('funpay')">
+            <div class="psel-opt" data-val="funpay" data-act="plPlatPick" data-args='["funpay"]'>
               <img class="psel-logo" src="/logo/funpay.png" alt=""><span>FunPay</span><span class="fee">−10%</span></div>
-            <div class="psel-opt" data-val="eldorado" onclick="plPlatPick('eldorado')">
+            <div class="psel-opt" data-val="eldorado" data-act="plPlatPick" data-args='["eldorado"]'>
               <img class="psel-logo" src="/logo/eldorado.png" alt=""><span>Eldorado</span><span class="fee">−10%</span></div>
-            <div class="psel-opt" data-val="other" onclick="plPlatPick('other')">
+            <div class="psel-opt" data-val="other" data-act="plPlatPick" data-args='["other"]'>
               <svg class="ic"><use href="#ic-grid"/></svg><span data-i18n="f.other">Інше</span><span class="fee">0%</span></div>
           </div>
         </div>
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.feePct">КОМІСІЯ %</div>
-        <input type="number" id="plFeePct" data-i18n-aria="f.feePct" value="9.5" step="0.1" min="0" max="100" style="width:82px" oninput="updateFeePreview()">
+        <input type="number" id="plFeePct" data-i18n-aria="f.feePct" value="9.5" step="0.1" min="0" max="100" style="width:82px" data-input="updateFeePreview">
       </div>
       <div id="plAdvanced">
       <div id="plZeusRankWrap" style="display:none">
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.zeusRank">РАНГ ZEUSX</div>
-        <select id="plZeusRank" data-i18n-aria="f.zeusRank" onchange="plZeusRankPick()" style="width:120px"></select>
+        <select id="plZeusRank" data-i18n-aria="f.zeusRank" data-change="plZeusRankPick" style="width:120px"></select>
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.currency">ВАЛЮТА УГОДИ</div>
-        <select id="plCur" data-i18n-aria="f.currency" onchange="plCurPick()" style="width:115px;font-size:12px"></select>
+        <select id="plCur" data-i18n-aria="f.currency" data-change="plCurPick" style="width:115px;font-size:12px"></select>
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.rate">КУРС / USD</div>
-        <input type="number" id="plFx" data-i18n-aria="f.rate" value="1" step="0.0001" min="0.000001" style="width:95px" oninput="updateFeePreview()">
+        <input type="number" id="plFx" data-i18n-aria="f.rate" value="1" step="0.0001" min="0.000001" style="width:95px" data-input="updateFeePreview">
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.expenses">ІНШІ ВИТРАТИ</div>
-        <input type="number" id="plExpenses" data-i18n-aria="f.expenses" value="0" step="0.01" min="0" style="width:95px" oninput="updateFeePreview()">
+        <input type="number" id="plExpenses" data-i18n-aria="f.expenses" value="0" step="0.01" min="0" style="width:95px" data-input="updateFeePreview">
       </div>
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.buy">КУПИВ</div>
-        <input type="number" id="plBuy" data-i18n-aria="f.buy" placeholder="0.00" step="0.01" min="0" style="width:90px" oninput="plClearErr(this);updateFeePreview()" aria-describedby="plHelper">
+        <input type="number" id="plBuy" data-i18n-aria="f.buy" placeholder="0.00" step="0.01" min="0" style="width:90px" data-input="plFeeInput" aria-describedby="plHelper">
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.sell">ПРОДАВ</div>
-        <input type="number" id="plSell" data-i18n-aria="f.sell" placeholder="0.00" step="0.01" min="0" style="width:90px" oninput="plClearErr(this);updateFeePreview()" aria-describedby="plHelper">
+        <input type="number" id="plSell" data-i18n-aria="f.sell" placeholder="0.00" step="0.01" min="0" style="width:90px" data-input="plFeeInput" aria-describedby="plHelper">
       </div>
       <div>
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.after">ПІСЛЯ КОМІСІЇ</div>
@@ -837,10 +957,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.date">ДАТА</div>
         <input type="date" id="plDate" data-i18n-aria="f.date" style="width:130px">
       </div>
-      <button class="btn gr" onclick="addPLRecord()" data-i18n="b.add">+ ДОДАТИ</button>
-      <button class="btn pl-adv-btn" style="font-size:13px" onclick="syncPLToServer()" data-i18n="b.sync">СИНХРОНІЗУВАТИ</button>
-      <button class="btn pu pl-adv-btn" style="font-size:13px" onclick="openBulkRename()" data-i18n="b.bulk">МАСОВО</button>
-      <button class="btn pl-adv-btn" style="font-size:13px" onclick="openBulkFee()">% <span data-i18n="b.bulkFee">КОМІСІЯ</span></button>
+      <button class="btn gr" data-act="addPLRecord" data-i18n="b.add">+ ДОДАТИ</button>
+      <button class="btn pl-adv-btn" style="font-size:13px" data-act="syncPLToServer" data-i18n="b.sync">СИНХРОНІЗУВАТИ</button>
+      <button class="btn pu pl-adv-btn" style="font-size:13px" data-act="openBulkRename" data-i18n="b.bulk">МАСОВО</button>
+      <button class="btn pl-adv-btn" style="font-size:13px" data-act="openBulkFee">% <span data-i18n="b.bulkFee">КОМІСІЯ</span></button>
     </div>
   </div>
 
@@ -849,15 +969,15 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div class="ph">
       <span><span data-i18n="k.records">ЗАПИСИ</span> (<span id="purCnt">0</span>)</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="purQ" data-i18n-aria="k.search" data-i18n-ph="k.search" placeholder="Пошук..." oninput="renderPurchases()" style="width:150px">
-        <select id="purFilter" data-i18n-aria="f.filterPlatform" onchange="renderPurchases()" style="font-size:11px">
+        <input id="purQ" data-i18n-aria="k.search" data-i18n-ph="k.search" placeholder="Пошук..." data-input="renderPurchases" style="width:150px">
+        <select id="purFilter" data-i18n-aria="f.filterPlatform" data-change="renderPurchases" style="font-size:11px">
           <option value="" data-i18n="allPlat">Всі платформи</option>
           <option value="zeusx">⚡ ZeusX</option>
           <option value="funpay">🔵 FunPay</option>
           <option value="eldorado">Eldorado</option>
           <option value="notitle" data-i18n="s.noTitle">⚠ Без назви</option>
         </select>
-        <select id="plDateFilter" data-i18n-aria="f.filterPeriod" onchange="toggleCustomDateRange();renderPurchases()" style="font-size:11px">
+        <select id="plDateFilter" data-i18n-aria="f.filterPeriod" data-change="plRangeChange" style="font-size:11px">
           <option value="" data-i18n="per.all">Весь час</option>
           <option value="today" data-i18n="per.today">Сьогодні</option>
           <option value="week" data-i18n="per.week">Цей тиждень</option>
@@ -866,19 +986,19 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
           <option value="custom">📅 <span data-i18n="per.custom">Свій період</span></option>
         </select>
         <div id="plCustomRange" style="display:none;align-items:center;gap:4px">
-          <input type="date" id="plDateFrom" data-i18n-aria="per.from" onchange="renderPurchases()" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+          <input type="date" id="plDateFrom" data-i18n-aria="per.from" data-change="renderPurchases" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
           <span style="color:var(--mu);font-size:11px">—</span>
-          <input type="date" id="plDateTo" data-i18n-aria="per.to" onchange="renderPurchases()" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+          <input type="date" id="plDateTo" data-i18n-aria="per.to" data-change="renderPurchases" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
         </div>
-        <select id="plSortF" data-i18n-aria="f.sort" onchange="renderPurchases()" style="font-size:11px">
+        <select id="plSortF" data-i18n-aria="f.sort" data-change="renderPurchases" style="font-size:11px">
           <option value="date_d" data-i18n="s.dateDesc">Дата ↓</option>
           <option value="date_a" data-i18n="s.dateAsc">Дата ↑</option>
           <option value="profit_d" data-i18n="s.profitDesc">Прибуток ↓</option>
           <option value="sell_d" data-i18n="s.sellDesc">Продаж ↓</option>
         </select>
-        <button class="btn" style="font-size:8px" onclick="exportCSV()">⬇ CSV</button>
-        <button class="btn gr" style="font-size:8px" onclick="exportFullExcel()">📊 Excel (всі дані)</button>
-        <button class="btn rd" style="font-size:8px" onclick="if(confirm(t('deal.clearConfirm'))){purchases=[];savePL();renderPurchases();}">🗑 Очистити</button>
+        <button class="btn" style="font-size:8px" data-act="exportCSV">⬇ CSV</button>
+        <button class="btn gr" style="font-size:8px" data-act="exportFullExcel">📊 Excel (всі дані)</button>
+        <button class="btn rd" style="font-size:8px" data-act="dealClearAll">🗑 Очистити</button>
       </div>
     </div>
     <div id="purList"><div class="none">Ще немає записів</div></div>
@@ -891,18 +1011,18 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div class="ph"><span data-i18n="ph.edsales">Eldorado — продажі</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center">
       <input type="date" id="edDate" data-i18n-aria="f.date" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx)">
-      <input type="text" id="edTitle" data-i18n-aria="ed.title" data-i18n-ph="ed.title" placeholder="Назва товару" onblur="suggestEdBuy()" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);flex:1;min-width:150px">
+      <input type="text" id="edTitle" data-i18n-aria="ed.title" data-i18n-ph="ed.title" placeholder="Назва товару" data-blur="suggestEdBuy" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);flex:1;min-width:150px">
       <input type="number" id="edBuy" data-i18n-aria="ed.buy" data-i18n-ph="ed.buy" placeholder="Ціна купівлі $" step="0.01" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);width:110px">
       <input type="number" id="edPrice" data-i18n-aria="ed.sell" data-i18n-ph="ed.sell" placeholder="Ціна продажу $" step="0.01" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);width:110px">
       <input type="text" id="edOrderId" data-i18n-aria="ed.oid" data-i18n-ph="ed.oid" placeholder="Order ID (необов'язково)" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);width:200px">
       <input type="text" id="edCat" list="edCatList" data-i18n-aria="ed.cat" data-i18n-ph="ed.cat" placeholder="Категорія (необов'язково)" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);width:190px">
       <datalist id="edCatList"></datalist>
-      <button onclick="addEdorado()" class="btn" style="padding:7px 16px;font-size:13px">➕ <span data-i18n="ed.add">Додати</span></button>
-      <label class="btn" style="padding:7px 16px;font-size:13px;cursor:pointer;background:var(--a2)">📥 <span data-i18n="ed.importCsv">Імпорт CSV</span><input type="file" id="edCsvFile" accept=".csv,.tsv" style="display:none" onchange="importEdCsv(this)"></label>
+      <button data-act="addEdorado" class="btn" style="padding:7px 16px;font-size:13px">➕ <span data-i18n="ed.add">Додати</span></button>
+      <label class="btn" style="padding:7px 16px;font-size:13px;cursor:pointer;background:var(--a2)">📥 <span data-i18n="ed.importCsv">Імпорт CSV</span><input type="file" id="edCsvFile" accept=".csv,.tsv" style="display:none" data-change="importEdCsv" data-args='["@el"]'></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
-      <input id="edQ" data-i18n-aria="k.search" placeholder="🔍 Пошук..." oninput="edPg=1;renderEldorado()" style="width:200px;font-size:13px">
-      <select id="edDateFilter" onchange="toggleEdRange();edPg=1;renderEldorado()" style="font-size:13px">
+      <input id="edQ" data-i18n-aria="k.search" placeholder="🔍 Пошук..." data-input="edPageReset" style="width:200px;font-size:13px">
+      <select id="edDateFilter" data-change="edRangeChange" style="font-size:13px">
         <option value="" data-i18n="per.all">Весь час</option>
         <option value="today" data-i18n="per.today">Сьогодні</option>
         <option value="week" data-i18n="per.week">Цей тиждень</option>
@@ -910,11 +1030,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <option value="custom" data-i18n="per.custom">📅 Свій період</option>
       </select>
       <div id="edCustomRange" style="display:none;align-items:center;gap:4px">
-        <input type="date" id="edFrom" onchange="edPg=1;renderEldorado()" style="font-size:13px">
+        <input type="date" id="edFrom" data-change="edPageReset" style="font-size:13px">
         <span style="color:var(--mu)">—</span>
-        <input type="date" id="edTo" onchange="edPg=1;renderEldorado()" style="font-size:13px">
+        <input type="date" id="edTo" data-change="edPageReset" style="font-size:13px">
       </div>
-      <button class="btn" onclick="exportEdCsv()" style="font-size:10px">⬇ <span data-i18n="ed.csvbtn">CSV (фільтр)</span></button>
+      <button class="btn" data-act="exportEdCsv" style="font-size:10px">⬇ <span data-i18n="ed.csvbtn">CSV (фільтр)</span></button>
     </div>
     <div id="edList"><div class="none" data-i18n="ed.empty">Ще немає записів</div></div>
     <div id="edPag" class="pag" style="display:none"></div>
@@ -928,7 +1048,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel">
     <div class="ph" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="plan.title">ЩО КУПИТИ СЬОГОДНІ</span>
-      <button class="btn" style="font-size:12px;padding:5px 11px" onclick="loadBuyList(true)"><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="btn.refresh">Оновити</span></button>
+      <button class="btn" style="font-size:12px;padding:5px 11px" data-act="loadBuyList" data-args='[true]'><svg class="ic"><use href="#ic-refresh"/></svg><span data-i18n="btn.refresh">Оновити</span></button>
     </div>
     <div style="font-size:12px;color:var(--mu);margin-bottom:12px" data-i18n="plan.hint">Ціна постачальника проти вашої медіани продажу по схожих лотах, комісія ZeusX 5–10% за рангом.</div>
     <div id="restockBox" style="margin-bottom:14px"></div>
@@ -945,9 +1065,9 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel">
     <div class="ph"><span><span data-i18n="ph.products">ТОВАРИ</span> (<span id="supCnt">0</span>)</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="supQ" data-i18n-ph="cf.search" placeholder="🔍 Пошук..." oninput="renderSupply()" style="width:180px">
-        <select id="supSrc" onchange="loadSupply()" style="font-size:13px"><option value="" data-i18n="all">All</option></select>
-        <select id="supSort" onchange="renderSupply()" style="font-size:11px">
+        <input id="supQ" data-i18n-ph="cf.search" placeholder="🔍 Пошук..." data-input="renderSupply" style="width:180px">
+        <select id="supSrc" data-change="loadSupply" style="font-size:13px"><option value="" data-i18n="all">All</option></select>
+        <select id="supSort" data-change="renderSupply" style="font-size:11px">
           <option value="" data-i18n="cf.sortNone">Без сорт.</option>
           <option value="new" selected data-i18n="cf.sortNew">Нові першими</option>
           <option value="updated" data-i18n="cf.sortUpdated">Оновлені першими</option>
@@ -956,18 +1076,18 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
           <option value="sale" data-i18n="cf.saleFirst">Sale першими</option>
         </select>
         <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer">
-          <input type="checkbox" id="supAvail" onchange="renderSupply()"> <span data-i18n="cf.avail">є в наявності</span>
+          <input type="checkbox" id="supAvail" data-change="renderSupply"> <span data-i18n="cf.avail">є в наявності</span>
         </label>
         <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які зникли з полиць магазинів за останні 14 днів">
-          <input type="checkbox" id="supGone" onchange="renderSupply()"> <span data-i18n="cf.gone">зниклі</span>
+          <input type="checkbox" id="supGone" data-change="renderSupply"> <span data-i18n="cf.gone">зниклі</span>
         </label>
         <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які в іншому магазині дешевші">
-          <input type="checkbox" id="supCheaper" onchange="renderSupply()"> <span data-i18n="cf.cheaper">дешевше</span>
+          <input type="checkbox" id="supCheaper" data-change="renderSupply"> <span data-i18n="cf.cheaper">дешевше</span>
         </label>
-        <button class="btn" style="font-size:12px;padding:5px 11px" onclick="checkNews()" title="Швидка перевірка новинок через sitemap (безкоштовно)">🆕 Новинки</button>
-        <button class="btn" style="font-size:12px;padding:5px 11px" onclick="refreshSuppliers()" title="Повне оновлення бази (витрачає кредити ScraperAPI)">↻ Оновити зараз</button>
+        <button class="btn" style="font-size:12px;padding:5px 11px" data-act="checkNews" title="Швидка перевірка новинок через sitemap (безкоштовно)">🆕 Новинки</button>
+        <button class="btn" style="font-size:12px;padding:5px 11px" data-act="refreshSuppliers" title="Повне оновлення бази (витрачає кредити ScraperAPI)">↻ Оновити зараз</button>
         <span id="supStatus" style="font-size:11px;color:var(--mu)"></span>
-        <button class="btn" style="font-size:9px;padding:3px 9px" onclick="loadSupply(1,true)">↺</button>
+        <button class="btn" style="font-size:9px;padding:3px 9px" data-act="loadSupply" data-args='[1, true]'>↺</button>
       </div>
     </div>
     <div id="supList"><div class="none"><span class="spin">⏳</span></div></div>
@@ -979,15 +1099,15 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 <div id="tab-mail" class="tc" role="tabpanel" aria-labelledby="tab-btn-mail">
   <div class="panel">
     <div class="ph"><span data-i18n="ph.orders">ЗАМОВЛЕННЯ З ПОШТИ</span>
-      <button class="btn" style="font-size:12px;padding:5px 11px" onclick="clearMailQueue()">🗑 <span data-i18n="order.clear">Очистити всі</span></button>
+      <button class="btn" style="font-size:12px;padding:5px 11px" data-act="clearMailQueue">🗑 <span data-i18n="order.clear">Очистити всі</span></button>
       <div style="display:flex;gap:8px;align-items:center">
         <span id="mailStat" style="font-size:12px;color:var(--mu)"></span>
-        <button class="btn" id="orderNotifyBtn" style="padding:5px 10px;font-size:11px" onclick="enableOrderNotifications()">🔔 <span data-i18n="order.notify">Сповіщення</span></button>
-        <button class="btn" style="padding:5px 10px;font-size:11px" onclick="playOrderSound()" title="Test sound">🔊</button>
-        <button class="btn" style="padding:5px 10px;font-size:11px" onclick="createDemoOrder()">🧪 <span data-i18n="order.demo">Демо</span></button>
+        <button class="btn" id="orderNotifyBtn" style="padding:5px 10px;font-size:11px" data-act="enableOrderNotifications">🔔 <span data-i18n="order.notify">Сповіщення</span></button>
+        <button class="btn" style="padding:5px 10px;font-size:11px" data-act="playOrderSound" title="Test sound">🔊</button>
+        <button class="btn" style="padding:5px 10px;font-size:11px" data-act="createDemoOrder">🧪 <span data-i18n="order.demo">Демо</span></button>
         <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="orderSound" type="checkbox" checked> <span data-i18n="order.sound">звук</span></label>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px" title="Auto-create a deal from each new order that already has a price"><input id="autoAddOrders" type="checkbox" onchange="saveAutoAddOrders()"> <span data-i18n="order.autoAdd">авто в P&L</span></label>
-        <button class="btn" onclick="loadMailQueue(true)">↺ <span data-i18n="an.refresh">Оновити</span></button>
+        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px" title="Auto-create a deal from each new order that already has a price"><input id="autoAddOrders" type="checkbox" data-change="saveAutoAddOrders"> <span data-i18n="order.autoAdd">авто в P&L</span></label>
+        <button class="btn" data-act="loadMailQueue" data-args='[true]'>↺ <span data-i18n="an.refresh">Оновити</span></button>
       </div>
     </div>
     <div style="font-size:13px;color:var(--mu);margin-bottom:14px">
@@ -1002,12 +1122,12 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:18px;width:min(920px,96vw);max-height:90vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px">
       <div style="font-size:15px;font-weight:800" id="replyTitle">💬</div>
-      <button class="btn" onclick="closeReplyGenerator()" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
+      <button class="btn" data-act="closeReplyGenerator" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
     </div>
     <div id="replyHint" style="font-size:11px;color:var(--mu);margin-bottom:12px"></div>
     <div id="replyBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
     <div style="display:flex;justify-content:flex-end;margin-top:12px">
-      <button class="btn gr" onclick="regenReply()" id="replyRegen">↻</button>
+      <button class="btn gr" data-act="regenReply" id="replyRegen">↻</button>
     </div>
   </div>
 </div>
@@ -1016,7 +1136,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 <div id="tab-platforms" data-nested="1">
   <div class="panel">
     <div class="ph"><span data-i18n="ph.channels">Канали</span>
-      <button class="btn" onclick="loadPlatforms(true)"><span data-i18n="ch.refreshCab">↺ Оновити з кабінетів</span></button>
+      <button class="btn" data-act="loadPlatforms" data-args='[true]'><span data-i18n="ch.refreshCab">↺ Оновити з кабінетів</span></button>
     </div>
     <div style="font-size:13px;color:var(--mu);margin-bottom:14px">
       <span data-i18n="ch.src">Дані читаються з ваших кабінетів за збереженими cookie (ZeusX — API, FunPay — сторінка замовлень). Оновлюється не частіше ніж раз на 2 хвилини.</span>
@@ -1033,9 +1153,9 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
           <input id="ckEldoradoId" type="password" placeholder="Client ID" style="width:230px;margin-top:4px"></label>
         <label style="font-size:12px;color:var(--mu)">Eldorado Client Secret<br>
           <input id="ckEldoradoSecret" type="password" placeholder="Client Secret" style="width:230px;margin-top:4px"></label>
-        <button class="btn gr" style="font-size:12px;padding:6px 12px" onclick="saveCookies()"><span data-i18n="ch.saveCookie">Зберегти cookie</span></button>
-        <button class="btn" style="font-size:12px;padding:6px 12px" onclick="cookieFromBrowser()" title="Прочитати cookie з відкритого вікна браузера (FunPay/ZeusX)"><span data-i18n="ch.fromBrowser">Взяти з браузера</span></button>
-        <button class="btn rd" style="font-size:12px;padding:6px 12px" onclick="clearCookies()" data-i18n="set.cookieDisconnect">Disconnect cookies</button>
+        <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="saveCookies"><span data-i18n="ch.saveCookie">Зберегти cookie</span></button>
+        <button class="btn" style="font-size:12px;padding:6px 12px" data-act="cookieFromBrowser" title="Прочитати cookie з відкритого вікна браузера (FunPay/ZeusX)"><span data-i18n="ch.fromBrowser">Взяти з браузера</span></button>
+        <button class="btn rd" style="font-size:12px;padding:6px 12px" data-act="clearCookies" data-i18n="set.cookieDisconnect">Disconnect cookies</button>
       </div>
       <details style="margin-top:10px;font-size:12px;color:var(--mu)">
         <summary style="cursor:pointer;color:var(--tx);font-weight:700" data-i18n="ch.howTo">Як отримати cookie / токени</summary>
@@ -1049,10 +1169,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="font-size:15px;font-weight:800;margin-bottom:10px"><span data-i18n="ch.marketsTitle">🏦 Де вигідніше продавати</span></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
         <label style="font-size:13px;color:var(--mu)"><span data-i18n="ch.sellPrice">Ціна продажу, USD</span><br>
-          <input id="mpPrice" type="number" min="0" step="1" value="10" oninput="calcMarkets()" style="width:120px;margin-top:4px">
+          <input id="mpPrice" type="number" min="0" step="1" value="10" data-input="calcMarkets" style="width:120px;margin-top:4px">
         </label>
         <label style="font-size:13px;color:var(--mu)"><span data-i18n="ch.costUsd">Собівартість, USD</span><br>
-          <input id="mpCost" type="number" min="0" step="1" value="5" oninput="calcMarkets()" style="width:120px;margin-top:4px">
+          <input id="mpCost" type="number" min="0" step="1" value="5" data-input="calcMarkets" style="width:120px;margin-top:4px">
         </label>
         <span style="font-size:12px;color:var(--mu)" data-i18n="ch.feesNote">Комісії орієнтовні — уточнюйте тарифи майданчика</span>
       </div>
@@ -1062,7 +1182,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--brd)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <div style="font-size:15px;font-weight:800"><span data-i18n="ch.myOffers">🏷 Мої лоти на ZeusX</span></div>
-        <button class="btn" style="font-size:12px;padding:5px 11px" onclick="loadOffers(true)"><span data-i18n="ch.refreshOffers">↻ Оновити</span></button>
+        <button class="btn" style="font-size:12px;padding:5px 11px" data-act="loadOffers" data-args='[true]'><span data-i18n="ch.refreshOffers">↻ Оновити</span></button>
       </div>
       <div id="offersList"><div class="none" data-i18n="ch.loading">⏳ Завантаження...</div></div>
     </div>
@@ -1079,10 +1199,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:13px;color:var(--mu);line-height:1.65;max-width:720px" data-i18n="tb.heroSub">Ledger щогодини збирає лоти, переводить юані в долари, показує потенційну маржу й підсвічує вигідні. Ви купуєте тільки те, що реально продається.</div>
         <div id="tbStatus" style="font-size:12px;color:var(--mu);font-weight:400;margin-top:10px"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-          <button data-paid-only class="btn gr" style="font-size:12px;padding:7px 12px" onclick="tbRequest()">⚡ <span data-i18n="tb.collect">Зібрати зараз</span></button>
-          <button data-paid-only class="btn" style="font-size:12px;padding:7px 12px" onclick="tbAddManual()">＋ <span data-i18n="tb.lot">Додати лот</span></button>
-          <button data-paid-only class="btn" style="font-size:12px;padding:7px 12px" onclick="tbEnrich()">💳 <span data-i18n="tb.checkPay">Перевірити оплату</span></button>
-          <button data-free-only class="btn" style="font-size:12px;padding:7px 12px" onclick="document.getElementById('tbHow').open=true;document.getElementById('tbHow').scrollIntoView({behavior:'smooth'})">📖 <span data-i18n="tb.learnMore">Як це працює</span></button>
+          <button data-paid-only class="btn gr" style="font-size:12px;padding:7px 12px" data-act="tbRequest">⚡ <span data-i18n="tb.collect">Зібрати зараз</span></button>
+          <button data-paid-only class="btn" style="font-size:12px;padding:7px 12px" data-act="tbAddManual">＋ <span data-i18n="tb.lot">Додати лот</span></button>
+          <button data-paid-only class="btn" style="font-size:12px;padding:7px 12px" data-act="tbEnrich">💳 <span data-i18n="tb.checkPay">Перевірити оплату</span></button>
+          <button data-free-only class="btn" style="font-size:12px;padding:7px 12px" data-act="tbHowOpen">📖 <span data-i18n="tb.learnMore">Як це працює</span></button>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:260px;flex:0 1 330px">
@@ -1149,16 +1269,16 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div id="tbPaidBar" style="display:none;margin-bottom:12px">
       <div class="ph" style="margin-bottom:10px">TAOBAO — ціни з Китаю</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <button class="btn gr" style="font-size:12px;padding:6px 11px" onclick="tbRequest()">⚡ <span data-i18n="tb.collect">Зібрати зараз</span></button>
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddManual()">＋ <span data-i18n="tb.lot">Додати лот</span></button>
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbEnrich()">💳 <span data-i18n="tb.checkPay">Перевірити оплату</span></button>
+        <button class="btn gr" style="font-size:12px;padding:6px 11px" data-act="tbRequest">⚡ <span data-i18n="tb.collect">Зібрати зараз</span></button>
+        <button class="btn" style="font-size:12px;padding:6px 11px" data-act="tbAddManual">＋ <span data-i18n="tb.lot">Додати лот</span></button>
+        <button class="btn" style="font-size:12px;padding:6px 11px" data-act="tbEnrich">💳 <span data-i18n="tb.checkPay">Перевірити оплату</span></button>
       </div>
     </div>
     <details id="agentSetup" data-paid-only style="margin-bottom:12px;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px">
       <summary style="cursor:pointer;font-size:12px;font-weight:700">⚙ Налаштування Taobao-агента</summary>
       <div style="font-size:11.5px;color:var(--mu);line-height:1.55;margin-top:8px">
-        <div>Сервер: <code id="agentServer">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" onclick="copyAgent('agentServer')">Копіювати</button></div>
-        <div style="margin-top:4px">Токен: <code id="agentToken">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" onclick="copyAgent('agentToken')">Копіювати</button></div>
+        <div>Сервер: <code id="agentServer">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" data-act="copyAgent" data-args='["agentServer"]'>Копіювати</button></div>
+        <div style="margin-top:4px">Токен: <code id="agentToken">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" data-act="copyAgent" data-args='["agentToken"]'>Копіювати</button></div>
         <div style="margin-top:6px">На ПК: запусти <b>launchers\install_taobao_agent.bat</b> з папки Ledger, встав ці два значення, дочекайся Chromium. Потім один раз увійди в Taobao через QR.</div>
       </div>
     </details>
@@ -1170,11 +1290,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <b data-i18n="tb.gamesTitle">Що скачувати</b>
         <span id="tbGamesCount" class="tb-count"></span>
         <div class="tb-band-actions">
-          <button class="btn" onclick="tbToggleAll(true)">☑ <span data-i18n="tb.selAll">Обрати всі</span></button>
-          <button class="btn" onclick="tbToggleAll(false)">☐ <span data-i18n="tb.selNone">Скинути</span></button>
-          <button class="btn" onclick="tbFocusAdd()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+          <button class="btn" data-act="tbToggleAll" data-args='[true]'>☑ <span data-i18n="tb.selAll">Обрати всі</span></button>
+          <button class="btn" data-act="tbToggleAll" data-args='[false]'>☐ <span data-i18n="tb.selNone">Скинути</span></button>
+          <button class="btn" data-act="tbFocusAdd">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
 
-          <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" onchange="tbToggleAll(this.checked)" checked> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
+          <label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mu)"><input type="checkbox" id="tbAllGames" data-change="tbToggleAll" data-args='["@checked"]' checked> <span data-i18n="tb.gamesAll">Усі ігри</span></label>
         </div>
       </div>
       <div id="tbChips" class="tb-chips"></div>
@@ -1182,26 +1302,26 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div id="tbAddRow" class="tb-addrow">
         <input id="tbGameName" style="font-size:12px;padding:6px 9px;width:165px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Назва гри">
         <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="tbAddGame()">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
+        <button class="btn" style="font-size:12px;padding:6px 11px" data-act="tbAddGame">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
       </div>
       <div style="font-size:11px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
     </div>
     <div class="tb-filters">
-      <input id="tbQ" placeholder="🔍 Пошук по назві..." oninput="renderTaobao()" style="width:220px">
+      <input id="tbQ" placeholder="🔍 Пошук по назві..." data-input="renderTaobao" style="width:220px">
       <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:5px">
         мін. ціна ¥<input id="tbMinCny" type="number" min="0" step="0.5" value="2"
-             style="width:64px;font-size:12px" onchange="tbSaveMin()">
+             style="width:64px;font-size:12px" data-change="tbSaveMin">
       </label>
-      <select id="tbGame" onchange="tbGame=this.value;renderTaobao()" style="font-size:13px">
+      <select id="tbGame" data-change="tbSetGame" style="font-size:13px">
         <option value="" data-i18n="ta.allGames">Всі ігри</option>
       </select>
-      <select id="tbSeg" onchange="tbSeg=this.value;renderTaobao()" style="font-size:13px">
+      <select id="tbSeg" data-change="tbSetSeg" style="font-size:13px">
         <option value="" data-i18n="ta.allTypes">Всі типи</option>
         <option value="starter" data-i18n="s.starter">Стартові</option>
         <option value="developed" data-i18n="s.developed">Розвинені</option>
         <option value="endgame" data-i18n="s.endgame">Ендгейм</option>
       </select>
-      <select id="tbRegion" onchange="tbRegion=this.value;renderTaobao()" style="font-size:13px">
+      <select id="tbRegion" data-change="tbSetRegion" style="font-size:13px">
         <option value="" data-i18n="ta.allRegions">Всі регіони</option>
         <option value="Global">Global</option>
         <option value="Asia">Asia</option>
@@ -1212,7 +1332,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <option value="KR">KR</option>
         <option value="CN">CN</option>
       </select>
-      <select id="tbSort" onchange="tbSort=this.value;renderTaobao()" style="font-size:13px">
+      <select id="tbSort" data-change="tbSetSort" style="font-size:13px">
         <option value="price" data-i18n="s.cheapFirst">Дешевші спершу</option>
         <option value="exp" data-i18n="s.expFirst">Дорожчі спершу</option>
         <option value="variant" data-i18n="s.moreVariants">🎛 Більше варіантів</option>
@@ -1229,10 +1349,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
 <div id="tab-inventory" class="tc" role="tabpanel" aria-labelledby="tab-btn-inventory">
   <div class="panel">
     <div class="ph"><span data-i18n="ph.stock">СКЛАД — куплені акаунти</span>
-      <button class="btn" style="font-size:12px;padding:5px 11px" onclick="loadInventory()">↻ Оновити</button></div>
+      <button class="btn" style="font-size:12px;padding:5px 11px" data-act="loadInventory">↻ Оновити</button></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
       <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input id="vaultEnabled" type="checkbox" onchange="saveVault()">
+        <input id="vaultEnabled" type="checkbox" data-change="saveVault">
         <span data-i18n="vault.label">Шифрувати дані акаунтів</span>
       </label>
       <span style="font-size:11px;color:var(--mu)" data-i18n="vault.hint">Ключ у .gt_secrets.json; список показує лише маску, повний логін — по кнопці «Показати».</span>
@@ -1247,11 +1367,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <label style="font-size:12px;color:var(--mu);flex:1;min-width:260px"><span data-i18n="inv.account">Дані акаунта (логін / пароль / пошта)</span><br>
         <textarea id="invAccount" data-i18n-ph="inv.ph" placeholder="логін: user@mail.com&#10;пароль: 12345&#10;пошта: user@mail.com" style="width:100%;height:64px;margin-top:4px;font-family:var(--font);font-size:12px"></textarea>
       </label>
-      <button class="btn gr" style="font-size:12px;padding:6px 12px" onclick="invAdd()">＋ <span data-i18n="btn.add">Додати</span></button>
+      <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="invAdd">＋ <span data-i18n="btn.add">Додати</span></button>
       <input id="lotMarkup" type="hidden" value="30">
-      <button class="btn" style="font-size:11px;padding:6px 9px" onclick="lotsCsv('inventory')" title="CSV лотів зі складу (ціна = собівартість × 1.3)">⬇ <span data-i18n="inv.csvStock">CSV (stock, +30%)</span></button>
-      <button class="btn" style="font-size:11px;padding:6px 9px" onclick="lotsCsv('suppliers')" title="CSV лотів із каталогу постачальників (ціна = закупівля × 1.3)">⬇ <span data-i18n="inv.csvSup">CSV (suppliers, +30%)</span></button>
-      <select id="invFilter" onchange="renderInventory()" style="font-size:13px;margin-left:auto">
+      <button class="btn" style="font-size:11px;padding:6px 9px" data-act="lotsCsv" data-args='["inventory"]' title="CSV лотів зі складу (ціна = собівартість × 1.3)">⬇ <span data-i18n="inv.csvStock">CSV (stock, +30%)</span></button>
+      <button class="btn" style="font-size:11px;padding:6px 9px" data-act="lotsCsv" data-args='["suppliers"]' title="CSV лотів із каталогу постачальників (ціна = закупівля × 1.3)">⬇ <span data-i18n="inv.csvSup">CSV (suppliers, +30%)</span></button>
+      <select id="invFilter" data-change="renderInventory" style="font-size:13px;margin-left:auto">
         <option value="" data-i18n="inv.all">Всі</option>
         <option value="in_stock" data-i18n="inv.inStock">На складі</option>
         <option value="sold" data-i18n="inv.sold">Продані</option>
@@ -1268,12 +1388,12 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:14px;max-width:560px;width:100%;padding:18px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <div style="font-size:15px;font-weight:800" id="invModalTitle" data-i18n="inv.account">Дані акаунта</div>
-      <button class="btn" onclick="closeInvSecret()" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
+      <button class="btn" data-act="closeInvSecret" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
     </div>
     <pre id="invModalText" style="background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:12px;font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;margin:0"></pre>
     <div style="display:flex;gap:8px;margin-top:12px">
-      <button class="btn gr" style="font-size:12px;padding:6px 12px" onclick="copyInvSecret()">📋 <span data-i18n="copy">Копіювати</span></button>
-      <button class="btn" style="font-size:12px;padding:6px 12px" onclick="closeInvSecret()" data-i18n="close">Закрити</button>
+      <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="copyInvSecret">📋 <span data-i18n="copy">Копіювати</span></button>
+      <button class="btn" style="font-size:12px;padding:6px 12px" data-act="closeInvSecret" data-i18n="close">Закрити</button>
     </div>
   </div>
 </div>
@@ -1299,7 +1419,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="border-top:1px dashed var(--brd);margin:16px 0 12px"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <div style="font-size:12px;font-weight:700;color:var(--mu)">📊 <span data-i18n="an.revenueDays">ВИТОРГ ПО ДНЯХ (30 днів)</span></div>
-      <button class="btn" onclick="renderRevenueChart()" style="font-size:10px;padding:3px 10px">↺ <span data-i18n="an.refresh">Оновити</span></button>
+      <button class="btn" data-act="renderRevenueChart" style="font-size:10px;padding:3px 10px">↺ <span data-i18n="an.refresh">Оновити</span></button>
     </div>
     <div style="height:200px;position:relative">
       <canvas id="revenueChart"></canvas>
@@ -1310,7 +1430,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <a class="btn" href="/api/export/csv?what=pl" style="font-size:12px;padding:6px 11px;text-decoration:none">⬇ P&L у CSV</a>
       <a class="btn" href="/api/export/csv?what=ed" style="font-size:12px;padding:6px 11px;text-decoration:none">⬇ ELDORADO у CSV</a>
-      <button class="btn" style="font-size:12px;padding:6px 11px" onclick="loadAnalytics()">↻ <span data-i18n="an.refresh">Оновити</span></button>
+      <button class="btn" style="font-size:12px;padding:6px 11px" data-act="loadAnalytics">↻ <span data-i18n="an.refresh">Оновити</span></button>
     </div>
     <div id="anSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap">
@@ -1340,7 +1460,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
           <div style="font-size:12px;font-weight:700;margin-bottom:3px">ScraperAPI keys</div>
           <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px">Optional. One 32-character key per line; used only when a supplier blocks direct access.</div>
           <textarea id="stScraperKeys" rows="2" placeholder="one key per line" autocomplete="off" spellcheck="false" style="width:100%;font-size:11px;resize:vertical"></textarea>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button class="btn gr" style="font-size:11px;padding:5px 9px" onclick="saveScraperKeys()">✓ Save</button><span id="stScraperKeysInfo" style="font-size:10.5px;color:var(--mu)">—</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button class="btn gr" style="font-size:11px;padding:5px 9px" data-act="saveScraperKeys">✓ Save</button><span id="stScraperKeysInfo" style="font-size:10.5px;color:var(--mu)">—</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.digest.label">Час дайджесту</div>
@@ -1354,7 +1474,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         </label>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
-        <button class="btn" style="font-size:12px;padding:6px 12px" onclick="saveSchedule()">💾 <span data-i18n="sched.save">Зберегти розклад</span></button>
+        <button class="btn" style="font-size:12px;padding:6px 12px" data-act="saveSchedule">💾 <span data-i18n="sched.save">Зберегти розклад</span></button>
         <span style="font-size:10.5px;color:var(--mu)" data-i18n="sched.hint">Не впевнений? Залиш значення як є — це безпечні дефолти.</span>
       </div>
     </div>
@@ -1363,7 +1483,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="font-size:12px;color:var(--mu);line-height:1.55;margin-bottom:8px" data-i18n="target.hint">Напиши назву гри/лота й максимальну ціну в доларах. Ledger перевіряє кеш постачальників і надсилає Telegram-алерт, коли ціна досягає порогу. Один рядок = одна ціль.</div>
       <textarea id="targetPrices" placeholder="Genshin | 15&#10;Honkai Star Rail | 12" style="width:100%;height:74px;font-family:var(--font);font-size:12px"></textarea>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
-        <button class="btn gr" style="font-size:12px;padding:6px 12px" onclick="savePriceTargets()">💾 <span data-i18n="target.save">Зберегти цілі</span></button>
+        <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="savePriceTargets">💾 <span data-i18n="target.save">Зберегти цілі</span></button>
         <span style="font-size:10.5px;color:var(--mu)" data-i18n="target.needPrice">Потрібно увімкнути Telegram-сповіщення «Падіння цін».</span>
       </div>
     </div>
@@ -1371,10 +1491,10 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px">
         <div style="font-size:14px;font-weight:800">📄 <span data-i18n="rep.title">Місячний звіт</span></div>
         <input id="repMonth" type="month" style="font-size:13px">
-        <label style="font-size:11px;color:var(--mu)"><span data-i18n="rep.tax">Податок %</span> <input id="repTaxRate" type="number" min="0" max="50" step="0.1" style="width:64px" onchange="saveTaxRate()"></label>
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="loadReport()" data-i18n="rep.show">Показати</button>
+        <label style="font-size:11px;color:var(--mu)"><span data-i18n="rep.tax">Податок %</span> <input id="repTaxRate" type="number" min="0" max="50" step="0.1" style="width:64px" data-change="saveTaxRate"></label>
+        <button class="btn" style="font-size:12px;padding:6px 11px" data-act="loadReport" data-i18n="rep.show">Показати</button>
         <a class="btn" id="repCsv" style="font-size:12px;padding:6px 11px;text-decoration:none" href="#">⬇ CSV</a>
-        <button class="btn" style="font-size:12px;padding:6px 11px" onclick="reportPdf()">🖨 PDF</button>
+        <button class="btn" style="font-size:12px;padding:6px 11px" data-act="reportPdf">🖨 PDF</button>
       </div>
       <div id="repBox"><div class="none" data-i18n="rep.choose">Виберіть місяць</div></div>
     </div>
@@ -1394,8 +1514,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <input id="cfDate" type="date" style="width:140px">
       <input id="cfAvailable" type="date" title="Доступно з (Hold → Available)" style="width:140px">
       <input id="cfNote" placeholder="Коментар" data-i18n-ph="cf.note" style="width:150px">
-      <button class="btn gr" onclick="cashflowAdd()">＋ <span data-i18n="cf.add">Додати</span></button>
-      <label class="btn" style="font-size:11px;cursor:pointer">⬆ <span data-i18n="cf.payoutCsv">Payout CSV</span><input id="cfImport" type="file" accept=".csv,text/csv" onchange="importCashflowCsv(this)" style="display:none"></label>
+      <button class="btn gr" data-act="cashflowAdd">＋ <span data-i18n="cf.add">Додати</span></button>
+      <label class="btn" style="font-size:11px;cursor:pointer">⬆ <span data-i18n="cf.payoutCsv">Payout CSV</span><input id="cfImport" type="file" accept=".csv,text/csv" data-change="importCashflowCsv" data-args='["@el"]' style="display:none"></label>
     </div>
     <details style="margin-bottom:10px;font-size:11px;color:var(--mu)">
       <summary style="cursor:pointer;font-weight:700">⚙ <span data-i18n="cf.rules">Правила payout (днів до Available)</span></summary>
@@ -1407,7 +1527,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <label>FunPay <input id="pd_funpay" type="number" min="0" max="90" style="width:56px"></label>
         <label>Eldorado <input id="pd_eldorado" type="number" min="0" max="90" style="width:56px"></label>
         <label><span data-i18n="f.other">Інше</span> <input id="pd_other" type="number" min="0" max="90" style="width:56px"></label>
-        <button class="btn" style="font-size:11px;padding:4px 9px" onclick="savePayoutRules()" data-i18n="cf.save">Зберегти</button>
+        <button class="btn" style="font-size:11px;padding:4px 9px" data-act="savePayoutRules" data-i18n="cf.save">Зберегти</button>
         <span data-i18n="cf.priority">Дата в полі «Доступно з» має пріоритет.</span>
       </div>
     </details>
@@ -1418,9 +1538,9 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="font-size:11.5px;color:var(--mu);margin:-4px 0 9px" data-i18n="imp.hint">CSV з G2G / Gameflip / PlayerAuctions. Колонки: date, title/item, price/amount, fee (необов’язково), order id (необов’язково). Собівартість підтягується зі складу, якщо є збіг.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select id="impPlatform" data-i18n-aria="imp.platform" style="font-size:12px"><option value="g2g">G2G</option><option value="gameflip">Gameflip</option><option value="pa">PlayerAuctions</option></select>
-      <input id="impFile" data-i18n-aria="imp.file" type="file" accept=".csv,text/csv" onchange="importCsvFile(this)" style="font-size:11px">
+      <input id="impFile" data-i18n-aria="imp.file" type="file" accept=".csv,text/csv" data-change="importCsvFile" data-args='["@el"]' style="font-size:11px">
       <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="impCashflow" type="checkbox" checked> <span data-i18n="imp.createHold">створити Hold</span></label>
-      <button class="btn gr" id="impRun" style="display:none" onclick="runSalesImport()" data-i18n="imp.import">Імпортувати</button>
+      <button class="btn gr" id="impRun" style="display:none" data-act="runSalesImport" data-i18n="imp.import">Імпортувати</button>
       <span id="impInfo" style="font-size:11px;color:var(--mu)"></span>
     </div>
     <div id="impPreview" style="margin-top:9px"></div>
@@ -1435,13 +1555,13 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
       <div class="ph" style="margin:0">📊 СТАТИСТИКА ПО ІГРАХ</div>
       <div style="display:flex;gap:8px;align-items:center">
-        <select id="statsPlatform" onchange="renderStats()" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+        <select id="statsPlatform" data-change="renderStats" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
           <option value="" data-i18n="allPlat">Всі платформи</option>
           <option value="zeusx">⚡ ZeusX</option>
           <option value="funpay">🔵 FunPay</option>
           <option value="eldorado">Eldorado</option>
         </select>
-        <select id="statsPeriod" onchange="renderStats()" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+        <select id="statsPeriod" data-change="renderStats" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
           <option value="" data-i18n="per.all">Весь час</option>
           <option value="month" data-i18n="per.month">Цей місяць</option>
           <optgroup label="Місяці" id="statsMonthGroup"></optgroup>
@@ -1486,14 +1606,14 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div class="ph"><span data-i18n="app.title">ЗАСТОСУНОК</span></div>
     <div style="font-size:12.5px;color:var(--mu);line-height:1.6;margin-bottom:9px" data-i18n="app.desc">Встанови Ledger як застосунок на телефон або комп’ютер: іконка на робочому столі, повноекранний режим, швидший запуск.</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button class="btn gr" id="pwaInstallBtn" onclick="pwaInstall()">⬇ <span data-i18n="app.install">Встановити Ledger</span></button>
+      <button class="btn gr" id="pwaInstallBtn" data-act="pwaInstall">⬇ <span data-i18n="app.install">Встановити Ledger</span></button>
       <span id="pwaStatus" style="font-size:11.5px;color:var(--mu)"></span>
     </div>
     <div style="font-size:11px;color:var(--mu);margin-top:7px" data-i18n="app.hint">Android/Chrome: кнопка вище або меню ⋮ → «Встановити застосунок». iPhone/Safari: «Поділитися» → «На екран Домівки».</div>
   </div>
 
   <div class="panel" id="mobilePanel" data-set-cat="devices" style="margin-bottom:14px">
-    <div class="ph"><span>📱 <span data-i18n="mobile.title">Мобільний доступ</span></span><button class="btn" onclick="refreshMobile()" style="font-size:12px;padding:6px 10px">↻ <span data-i18n="mobile.refresh">Оновити</span></button></div>
+    <div class="ph"><span>📱 <span data-i18n="mobile.title">Мобільний доступ</span></span><button class="btn" data-act="refreshMobile" style="font-size:12px;padding:6px 10px">↻ <span data-i18n="mobile.refresh">Оновити</span></button></div>
     <div id="mobileBody" style="font-size:12.5px;color:var(--mu)">…</div>
     <div id="mobileUpdated" style="font-size:11px;color:var(--gr);margin-top:4px"></div>
   </div>
@@ -1505,24 +1625,24 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <span data-i18n="desk.tray">Закривати у трей, а не виходити</span>
     </label>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:8px">
-      <input type="checkbox" id="compactMode" onchange="setCompact(this.checked)">
+      <input type="checkbox" id="compactMode" data-change="setCompact" data-args='["@checked"]'>
       <span data-i18n="desk.compact">Компактний режим (більше рядків на екрані)</span>
     </label>
     <div style="font-size:11.5px;color:var(--mu);margin-top:6px" data-i18n="desk.hint">Хрестик ховає вікно в трей; вийти повністю можна через меню трея.</div>
-    <div style="margin-top:9px"><button class="btn gr" onclick="saveDesktopPrefs()">✓ <span data-i18n="desk.save">Зберегти</span></button></div>
+    <div style="margin-top:9px"><button class="btn gr" data-act="saveDesktopPrefs">✓ <span data-i18n="desk.save">Зберегти</span></button></div>
   </div>
 
-  <div id="pwaHelpModal" role="dialog" aria-modal="true" aria-labelledby="pwaHelpTitle" aria-hidden="true" onclick="if(event.target===this)closePwaHelp()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:10000;align-items:center;justify-content:center;padding:16px">
+  <div id="pwaHelpModal" role="dialog" aria-modal="true" aria-labelledby="pwaHelpTitle" aria-hidden="true" data-act="pwaBackdropClose" data-args='["@event"]' style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:10000;align-items:center;justify-content:center;padding:16px">
     <div style="background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:18px;width:min(560px,96vw);max-height:88vh;overflow-y:auto">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
         <div style="font-size:15px;font-weight:800" id="pwaHelpTitle">⬇</div>
-        <button type="button" class="btn" onclick="closePwaHelp();return false" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
+        <button type="button" class="btn" data-act="pwaHelpClose" data-args='["@event"]' data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
       </div>
       <div id="pwaHelpBody" style="font-size:12.5px;line-height:1.6;color:var(--mu)"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-        <button class="btn gr" onclick="pwaDownloadShortcut()" id="pwaShortcutBtn">⬇</button>
-        <button class="btn" onclick="pwaCopyLink()" id="pwaCopyBtn">📋</button>
-        <button type="button" class="btn" onclick="closePwaHelp();return false" id="pwaCloseBtn">OK</button>
+        <button class="btn gr" data-act="pwaDownloadShortcut" id="pwaShortcutBtn">⬇</button>
+        <button class="btn" data-act="pwaCopyLink" id="pwaCopyBtn">📋</button>
+        <button type="button" class="btn" data-act="pwaHelpClose" data-args='["@event"]' id="pwaCloseBtn">OK</button>
       </div>
     </div>
   </div>
@@ -1533,8 +1653,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label style="font-size:12px;color:var(--mu)"><span data-i18n="pw.new8">New password (min 8)</span>
         <br><input id="pwEnableNew" data-i18n-aria="pw.new8" type="password" placeholder="••••••••" style="width:220px;margin-top:4px" autocomplete="new-password"></label>
-      <button class="btn gr" id="pwEnableBtn" onclick="pwEnable()" data-i18n="pw.enable">Enable password</button>
-      <button class="btn" id="pwDisableBtn" onclick="pwDisable()" data-i18n="pw.disable">Disable password</button>
+      <button class="btn gr" id="pwEnableBtn" data-act="pwEnable" data-i18n="pw.enable">Enable password</button>
+      <button class="btn" id="pwDisableBtn" data-act="pwDisable" data-i18n="pw.disable">Disable password</button>
     </div>
     <div style="font-size:11.5px;color:var(--mu);margin-top:8px" data-i18n="pw.hint">Without a password anyone who opens the link gets in. Set one if the app is reachable from the internet.</div>
   </div>
@@ -1542,7 +1662,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel" id="auditPanel" data-set-cat="security" style="margin-bottom:14px">
     <div class="ph" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="audit.title">ЖУРНАЛ ДІЙ</span>
-      <button class="btn" style="font-size:11px;padding:4px 10px" onclick="loadAudit()">↻</button>
+      <button class="btn" style="font-size:11px;padding:4px 10px" data-act="loadAudit">↻</button>
     </div>
     <div style="font-size:11px;color:var(--mu);margin-bottom:8px" data-i18n="audit.hint">Останні зміни угод, комісій, складу й налаштувань. Секрети й паролі не пишуться.</div>
     <div id="auditList" style="max-height:280px;overflow:auto"><div class="none">Завантаження…</div></div>
@@ -1559,26 +1679,26 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
           <input id="twofaCode" data-i18n-aria="twofa.code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="width:120px;letter-spacing:.2em"></div>
-        <button class="btn gr" onclick="enable2FA()">✓ <span data-i18n="twofa.enable">Увімкнути 2FA</span></button>
+        <button class="btn gr" data-act="enable2FA">✓ <span data-i18n="twofa.enable">Увімкнути 2FA</span></button>
       </div>
     </div>
     <div id="twofaEnabled" style="display:none">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
           <input id="twofaDisableCode" data-i18n-aria="twofa.code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="width:120px;letter-spacing:.2em"></div>
-        <button class="btn rd" onclick="disable2FA()">✕ <span data-i18n="twofa.disable">Вимкнути 2FA</span></button>
-        <button class="btn" onclick="regenRecovery()">🔑 <span data-i18n="twofa.recovery">Recovery-коди</span></button>
-        <button class="btn rd" onclick="logoutAll()" data-i18n="twofa.logoutAll">Вийти на всіх пристроях</button>
+        <button class="btn rd" data-act="disable2FA">✕ <span data-i18n="twofa.disable">Вимкнути 2FA</span></button>
+        <button class="btn" data-act="regenRecovery">🔑 <span data-i18n="twofa.recovery">Recovery-коди</span></button>
+        <button class="btn rd" data-act="logoutAll" data-i18n="twofa.logoutAll">Вийти на всіх пристроях</button>
       </div>
       <div id="twofaRecovery" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--yw);border-radius:8px;background:color-mix(in srgb,var(--yw) 8%,transparent)">
         <div style="font-size:11px;color:var(--yw);margin-bottom:6px" data-i18n="twofa.keepCodes">Збережи ці коди. Кожен працює один раз.</div>
         <pre id="twofaRecoveryList" style="margin:0;white-space:pre-wrap;font-size:13px;line-height:1.6"></pre>
-        <button class="btn" style="margin-top:8px;font-size:11px;padding:5px 10px" onclick="copyRecovery()">📋 <span data-i18n="twofa.copy">Копіювати</span></button>
+        <button class="btn" style="margin-top:8px;font-size:11px;padding:5px 10px" data-act="copyRecovery">📋 <span data-i18n="twofa.copy">Копіювати</span></button>
       </div>
     </div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button class="btn" onclick="setup2FA()">🔐 <span data-i18n="twofa.setup">Згенерувати новий секрет</span></button>
-      <button class="btn" onclick="load2FA()">↻ <span data-i18n="twofa.refresh">Оновити</span></button>
+      <button class="btn" data-act="setup2FA">🔐 <span data-i18n="twofa.setup">Згенерувати новий секрет</span></button>
+      <button class="btn" data-act="load2FA">↻ <span data-i18n="twofa.refresh">Оновити</span></button>
     </div>
     <div style="font-size:11px;color:var(--mu);margin-top:8px" data-i18n="twofa.note">2FA працює разом із паролем входу. Пристрій, який уже увійшов, залишається в системі до виходу.</div>
   </div>
@@ -1586,22 +1706,22 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel" id="updatePanel" data-set-cat="updates" style="margin-bottom:14px">
     <div class="ph" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="upd.title">ОНОВЛЕННЯ</span>
-      <button class="btn" style="font-size:11px;padding:4px 10px" onclick="checkUpdates()">↻ <span data-i18n="upd.check">Перевірити</span></button>
+      <button class="btn" style="font-size:11px;padding:4px 10px" data-act="checkUpdates">↻ <span data-i18n="upd.check">Перевірити</span></button>
     </div>
     <div id="updateInfo" style="font-size:12px;color:var(--mu)" data-i18n="upd.hint">Натисни «Перевірити», щоб дізнатися останню версію.</div>
   </div>
 
   <div class="panel" id="dataPanel" data-set-cat="data" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="diag.title">ДАНІ Й ДІАГНОСТИКА</span>
-      <button class="btn" style="font-size:12px" onclick="diagLoad();tokensCheck()" data-i18n="tk.check">Перевірити токени</button></div>
+      <button class="btn" style="font-size:12px" data-act="diagAndTokens" data-i18n="tk.check">Перевірити токени</button></div>
     <div id="diagBox" style="font-size:12.5px;color:var(--mu);margin-bottom:12px" data-i18n="diag.press">натисніть ↻ Оновити</div>
     <div id="tokenStates" style="font-size:12.5px;color:var(--mu);margin-bottom:12px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <button class="btn" onclick="demoLoad()">Завантажити демо-дані</button>
-      <button class="btn" onclick="demoClear()">Стерти дані</button>
-      <a class="btn" href="/api/backup/export">Експорт усіх даних</a>
+      <button class="btn" data-act="demoLoad">Завантажити демо-дані</button>
+      <button class="btn" data-act="demoClear">Стерти дані</button>
+      <a class="btn" href="/api/backup/export" data-act="backupExport">Експорт усіх даних</a>
       <label class="btn" style="cursor:pointer">Імпорт CSV
-        <input type="file" id="csvFile" accept=".csv,text/csv" onchange="csvImport(this)" style="display:none">
+        <input type="file" id="csvFile" accept=".csv,text/csv" data-change="csvImport" data-args='["@el"]' style="display:none">
       </label>
     </div>
     <div style="border-top:1px solid var(--brd);padding-top:12px">
@@ -1609,7 +1729,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         <input id="supNewName" data-i18n-aria="sup.name" placeholder="Назва магазину" style="width:190px">
         <input id="supNewBase" data-i18n-aria="sup.baseUrl" placeholder="https://shop.example.com" style="width:260px">
-        <button class="btn gr" onclick="supAdd()">Додати</button>
+        <button class="btn gr" data-act="supAdd">Додати</button>
       </div>
       <div style="font-size:11.5px;color:var(--mu);margin-top:6px">Працює для Shopify-магазинів (/products.json).</div>
     </div>
@@ -1619,48 +1739,48 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div class="panel" id="themePanel" data-set-cat="appearance" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="ph.theme">ТЕМА ІНТЕРФЕЙСУ</span></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px" id="themePicker">
-      <div class="theme-btn" onclick="pickTheme('ledger')" data-theme="ledger" title="Ledger — лаконічна, без градієнтів">
+      <div class="theme-btn" data-act="pickTheme" data-args='["ledger"]' data-theme="ledger" title="Ledger — лаконічна, без градієнтів">
         <div style="width:30px;height:30px;border-radius:50%;background:#0B0C0E;border:1px solid #2A2D33;position:relative">
           <img src="__BRANDICON__" alt="" style="position:absolute;inset:3px;width:24px;height:24px;border-radius:6px"></div>
         <span>Ledger</span>
       </div>
-      <div class="theme-btn" onclick="pickTheme('slate')" data-theme="slate" title="Slate — попередня тема">
+      <div class="theme-btn" data-act="pickTheme" data-args='["slate"]' data-theme="slate" title="Slate — попередня тема">
         <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#0d1017,#7c8cff)"></div>
         <span>Slate</span>
       </div>
-      <div class="theme-btn" onclick="pickTheme('nord')" data-theme="nord" title="Nord — холодний синьо-сірий">
+      <div class="theme-btn" data-act="pickTheme" data-args='["nord"]' data-theme="nord" title="Nord — холодний синьо-сірий">
         <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#0b1220,#5aa9e6)"></div>
         <span>Nord</span>
       </div>
-      <div class="theme-btn" onclick="pickTheme('carbon')" data-theme="carbon" title="Carbon — теплий графіт">
+      <div class="theme-btn" data-act="pickTheme" data-args='["carbon"]' data-theme="carbon" title="Carbon — теплий графіт">
         <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#12100e,#e8a33d)"></div>
         <span>Carbon</span>
       </div>
-      <div class="theme-btn" onclick="pickTheme('light')" data-theme="light" title="Світла тема (день)">
+      <div class="theme-btn" data-act="pickTheme" data-args='["light"]' data-theme="light" title="Світла тема (день)">
         <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#f5f6fa,#7c8cff)"></div>
         <span>Світла</span>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--brd);padding-top:12px">
       <span style="font-size:12px;color:var(--mu)" data-i18n="fs.title">Розмір шрифту</span>
-      <button class="btn" onclick="setFs(-0.05)" title="A−" style="padding:5px 12px">A−</button>
+      <button class="btn" data-act="setFs" data-args='[-0.05]' title="A−" style="padding:5px 12px">A−</button>
       <span id="fsVal" style="font-size:12px;color:var(--mu);min-width:42px;text-align:center">100%</span>
-      <button class="btn" onclick="setFs(0.05)" title="A+" style="padding:5px 12px">A+</button>
-      <button class="btn" onclick="resetFs()" style="padding:5px 12px;font-size:11px" data-i18n="fs.reset">100%</button>
+      <button class="btn" data-act="setFs" data-args='[0.05]' title="A+" style="padding:5px 12px">A+</button>
+      <button class="btn" data-act="resetFs" style="padding:5px 12px;font-size:11px" data-i18n="fs.reset">100%</button>
     </div>
   </div>
   <div class="panel" id="backupPanel" data-set-cat="data" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="bk.panelTitle">БЕКАП P&L</span>
-      <button class="btn" style="font-size:10px;padding:3px 10px" onclick="runBackup()">↺ <span data-i18n="bk.runNow">Зробити зараз</span></button>
+      <button class="btn" style="font-size:10px;padding:3px 10px" data-act="runBackup">↺ <span data-i18n="bk.runNow">Зробити зараз</span></button>
     </div>
     <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="bk.hint">Авто-бекап раз на день у папку gt_backups/ поруч з трекером. Зберігаються останні 30 файлів (P&L, ELDORADO, ціль).</div>
     <div id="backupList" style="font-size:11px;color:var(--mu)" data-i18n="bk.loading">⏳ Завантаження...</div>
     <div style="border-top:1px solid var(--brd);margin:12px 0"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <a class="btn gr" href="/api/backup/export" download style="text-decoration:none">⬇ <span data-i18n="bk.exportZip">Експорт усіх даних (zip)</span></a>
-      <button class="btn" onclick="exportEncrypted()">🔒 <span data-i18n="bk.exportEnc">Експорт зашифрований</span></button>
+      <a class="btn gr" href="/api/backup/export" download data-act="backupExport" style="text-decoration:none">⬇ <span data-i18n="bk.exportZip">Експорт усіх даних (zip)</span></a>
+      <button class="btn" data-act="exportEncrypted">🔒 <span data-i18n="bk.exportEnc">Експорт зашифрований</span></button>
       <label class="btn" style="cursor:pointer">⬆ <span data-i18n="bk.import">Імпорт zip / .enc</span>
-        <input type="file" id="importZip" accept=".zip,.enc" style="display:none" onchange="importBackup(this)">
+        <input type="file" id="importZip" accept=".zip,.enc" style="display:none" data-change="importBackup" data-args='["@el"]'>
       </label>
       <span style="font-size:10px;color:var(--mu)" data-i18n="bk.note">P&L + ELDORADO + ціль + налаштування · без паролів і токенів · sha256-перевірка</span>
     </div>
@@ -1672,7 +1792,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
       <div>
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="cur.title">CURRENCY</div>
-        <select id="curSel" data-i18n-aria="cur.title" onchange="pickCurrency()" style="font-size:13px">
+        <select id="curSel" data-i18n-aria="cur.title" data-change="pickCurrency" style="font-size:13px">
           <option value="UAH">UAH ₴</option>
           <option value="EUR">EUR €</option>
           <option value="USD">USD $</option>
@@ -1690,8 +1810,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <input id="rateVal" data-i18n-aria="cur.rate" type="number" step="0.01" min="0" placeholder="41.50" style="width:120px;font-family:var(--font)">
       </div>
       <div style="font-size:11px;color:var(--mu);padding-bottom:9px" id="rateInfo">—</div>
-      <button class="btn" onclick="refreshRate()">↻ <span data-i18n="cur.refresh">Refresh rate</span></button>
-      <button class="btn gr" onclick="saveRate()">✓ <span data-i18n="cur.save">Save</span></button>
+      <button class="btn" data-act="refreshRate">↻ <span data-i18n="cur.refresh">Refresh rate</span></button>
+      <button class="btn gr" data-act="saveRate">✓ <span data-i18n="cur.save">Save</span></button>
     </div>
   </div>
   <div class="panel" id="feePanel" data-set-cat="connections" style="margin-bottom:14px">
@@ -1701,7 +1821,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">FunPay %</div><input id="feeFunpay" aria-label="FunPay %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
       <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">Eldorado %</div><input id="feeEldorado" aria-label="Eldorado %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
       <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="f.other">Інше</div><input id="feeOther" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
-      <button class="btn gr" onclick="saveFeeProfiles()">✓ <span data-i18n="save">Зберегти</span></button>
+      <button class="btn gr" data-act="saveFeeProfiles">✓ <span data-i18n="save">Зберегти</span></button>
     </div>
     <div style="margin-top:10px">
       <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="feeProf.games">ОКРЕМІ ІГРИ (назва | платформа | %)</div>
@@ -1721,9 +1841,9 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">CHAT ID</div>
         <input id="tgChat" data-i18n-aria="set.chatId" placeholder="123456789" style="width:150px">
       </div>
-      <button class="btn gr" onclick="saveTg()">✓ <span data-i18n="save">Зберегти</span></button>
-      <button class="btn" onclick="testTg()">📨 <span data-i18n="set.test">Тест</span></button>
-      <button class="btn rd" onclick="tgDisconnect()" data-i18n="set.telegramDisconnect">Disconnect Telegram</button>
+      <button class="btn gr" data-act="saveTg">✓ <span data-i18n="save">Зберегти</span></button>
+      <button class="btn" data-act="testTg">📨 <span data-i18n="set.test">Тест</span></button>
+      <button class="btn rd" data-act="tgDisconnect" data-i18n="set.telegramDisconnect">Disconnect Telegram</button>
     </div>
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12px;align-items:center">
       <label style="cursor:pointer"><input type="checkbox" id="tgEnabled" data-i18n-aria="set.tgEnabled"> Увімкнено</label>
@@ -1741,7 +1861,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <label style="cursor:pointer"><input type="checkbox" id="ntDeal"> <span data-i18n="nt.deal">🔥 Вигідні лоти Taobao</span></label>
       <label style="cursor:pointer"><input type="checkbox" id="ntDeadstock"> <span data-i18n="nt.deadstock">🧊 Мертвий склад (30+ днів)</span></label>
     </div>
-    <button class="btn gr" style="margin-top:8px;font-size:12px;padding:6px 12px" onclick="saveNotify()">💾 <span data-i18n="set.notifySave">Зберегти сповіщення</span></button>
+    <button class="btn gr" style="margin-top:8px;font-size:12px;padding:6px 12px" data-act="saveNotify">💾 <span data-i18n="set.notifySave">Зберегти сповіщення</span></button>
     <div style="display:none">
     </div>
     <div style="font-size:12px;color:var(--mu);margin-top:10px;line-height:1.6" data-i18n="tg.cmds">Бот відповідає на команди (тільки ваш чат): /stats — продажі сьогодні й за місяць · /balance — баланс ZeusX / FunPay / Eldorado · /new — останні замовлення · /taobao — топ вигідних лотів · /help</div>
@@ -1760,9 +1880,9 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.appPass">APP PASSWORD</div>
         <input id="gmailPass" data-i18n-aria="set.appPass" type="password" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" style="width:200px">
       </div>
-      <button class="btn gr" onclick="saveGmail()">✓ <span data-i18n="save">Зберегти</span></button>
-      <button class="btn" onclick="checkGmailNow()">📥 <span data-i18n="set.checkNow">Перевірити зараз</span></button>
-      <button class="btn rd" onclick="gmailDisconnect()" data-i18n="set.gmailDisconnect">Disconnect Gmail</button>
+      <button class="btn gr" data-act="saveGmail">✓ <span data-i18n="save">Зберегти</span></button>
+      <button class="btn" data-act="checkGmailNow">📥 <span data-i18n="set.checkNow">Перевірити зараз</span></button>
+      <button class="btn rd" data-act="gmailDisconnect" data-i18n="set.gmailDisconnect">Disconnect Gmail</button>
     </div>
     <div id="gmailInfo" style="font-size:11px;color:var(--mu);margin-top:8px">—</div>
   </div>
@@ -1774,20 +1894,20 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.folder">ПАПКА</div>
         <input id="cloudDir" data-i18n-aria="set.folder" placeholder="C:/Users/User/OneDrive/GameTrackerBackups" style="width:100%">
       </div>
-      <button class="btn gr" onclick="saveCloud()">✓ <span data-i18n="cloud.save">Зберегти</span></button>
+      <button class="btn gr" data-act="saveCloud">✓ <span data-i18n="cloud.save">Зберегти</span></button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
       <label style="font-size:11px;color:var(--mu)"><span data-i18n="cloud.every">Кожні</span> <input id="backupHours" data-i18n-aria="cloud.every" type="number" min="1" max="168" style="width:64px"> <span data-i18n="cloud.hours">год</span></label>
       <label style="font-size:11px;color:var(--mu)"><span data-i18n="cloud.keep">Тримати</span> <input id="backupKeep" data-i18n-aria="cloud.keep" type="number" min="1" max="365" style="width:64px"> <span data-i18n="cloud.copies">копій</span></label>
-      <button class="btn" style="font-size:11px;padding:5px 10px" onclick="saveBackupSettings()">✓ <span data-i18n="cloud.save">Зберегти</span></button>
-      <button class="btn gr" style="font-size:11px;padding:5px 10px" onclick="backupNow()">💾 <span data-i18n="cloud.now">Бекап зараз</span></button>
-      <button class="btn" style="font-size:11px;padding:5px 10px" onclick="backupVerify()">🔍 <span data-i18n="cloud.verify">Перевірити</span></button>
-      <button class="btn" style="font-size:11px;padding:5px 10px" onclick="backupRestoreTest()">🧪 <span data-i18n="cloud.restoreTest">Тест відновлення</span></button>
+      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="saveBackupSettings">✓ <span data-i18n="cloud.save">Зберегти</span></button>
+      <button class="btn gr" style="font-size:11px;padding:5px 10px" data-act="backupNow">💾 <span data-i18n="cloud.now">Бекап зараз</span></button>
+      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="backupVerify">🔍 <span data-i18n="cloud.verify">Перевірити</span></button>
+      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="backupRestoreTest">🧪 <span data-i18n="cloud.restoreTest">Тест відновлення</span></button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
       <label style="font-size:11px;display:flex;align-items:center;gap:5px"><input id="backupEncrypt" data-i18n-aria="cloud.encrypt" type="checkbox"> 🔒 <span data-i18n="cloud.encrypt">Шифрувати автоматичні бекапи</span></label>
       <input id="backupPass" data-i18n-aria="cloud.password" type="password" placeholder="Пароль шифрування" data-i18n-ph="cloud.password" autocomplete="new-password" style="width:190px;font-size:11px">
-      <button class="btn" style="font-size:11px;padding:4px 9px" onclick="saveBackupEncryption()" data-i18n="cloud.save">Зберегти</button>
+      <button class="btn" style="font-size:11px;padding:4px 9px" data-act="saveBackupEncryption" data-i18n="cloud.save">Зберегти</button>
       <span style="font-size:10px;color:var(--mu)" data-i18n="cloud.passwordHint">Пароль зберігається в secrets; без нього бекап не відкрити.</span>
     </div>
     <div id="backupInfo" style="font-size:11px;color:var(--mu);margin-top:7px">—</div>
@@ -1810,7 +1930,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">ПОВТОРИ</div>
         <input id="pwNew2" data-i18n-aria="pw.repeat" type="password" autocomplete="new-password" style="width:160px">
       </div>
-      <button class="btn gr" onclick="changePassword()">✓ Змінити пароль</button>
+      <button class="btn gr" data-act="changePassword">✓ Змінити пароль</button>
     </div>
     <div style="border-top:1px solid var(--brd);margin:14px 0"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -1818,7 +1938,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">RECOVERY EMAIL</div>
         <input id="recoveryEmail" type="email" placeholder="you@gmail.com" autocomplete="email" style="width:250px">
       </div>
-      <button class="btn gr" onclick="saveRecoveryEmail()">✓ Зберегти</button>
+      <button class="btn gr" data-act="saveRecoveryEmail">✓ Зберегти</button>
       <span id="recoveryEmailInfo" style="font-size:11px;color:var(--mu);padding-bottom:9px">Used for password reset codes.</span>
     </div>
     <div style="border-top:1px solid var(--brd);margin:14px 0"></div>
@@ -1832,8 +1952,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
         <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">KEY (pem/key)</div>
         <input id="httpsKey" data-i18n-aria="set.key" placeholder="C:/certs/server.key" style="width:220px">
       </div>
-      <button class="btn gr" onclick="saveHttps()">✓ Зберегти</button>
-      <button class="btn" onclick="genHttps()">🔑 Згенерувати self-signed</button>
+      <button class="btn gr" data-act="saveHttps">✓ Зберегти</button>
+      <button class="btn" data-act="genHttps">🔑 Згенерувати self-signed</button>
     </div>
     <div id="httpsInfo" style="font-size:11px;color:var(--mu);margin-top:8px">—</div>
     <div id="tunnelInfo" style="font-size:12px;color:var(--mu);margin-top:10px;padding-top:10px;border-top:1px solid var(--brd)">—</div>
@@ -1846,13 +1966,13 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:24px;width:min(600px,95vw);max-height:90vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
       <span id="bulkRenameTitle" style="font-weight:700;font-size:15px">✏ <span data-i18n="deal.bulkTitle">Масове заповнення назв</span></span>
-      <button onclick="g('bulkRenameModal').style.display='none'" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:18px;cursor:pointer">✕</button>
+      <button data-act="closeBulkRename" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:18px;cursor:pointer">✕</button>
     </div>
     <div style="font-size:11px;color:var(--mu);margin-bottom:14px" data-i18n="deal.bulkDesc">Записи згруповані по сумі продажу. Введи назву — вона застосується до всіх записів з цією сумою без назви.</div>
     <div id="bulkRenameList"></div>
     <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
-      <button class="btn" onclick="g('bulkRenameModal').style.display='none'" data-i18n="cancel">Скасувати</button>
-      <button class="btn gr" onclick="applyBulkRename()">✅ <span data-i18n="apply">Застосувати</span></button>
+      <button class="btn" data-act="closeBulkRename" data-i18n="cancel">Скасувати</button>
+      <button class="btn gr" data-act="applyBulkRename">✅ <span data-i18n="apply">Застосувати</span></button>
     </div>
   </div>
 </div>
@@ -1862,7 +1982,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:24px;width:min(480px,95vw)">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <span id="bulkFeeTitle" style="font-weight:700;font-size:15px">% <span data-i18n="deal.bulkFeeTitle">Масова комісія</span></span>
-      <button onclick="g('bulkFeeModal').style.display='none'" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:18px;cursor:pointer">✕</button>
+      <button data-act="closeBulkFee" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:18px;cursor:pointer">✕</button>
     </div>
     <div style="font-size:12px;color:var(--mu);margin-bottom:12px">
       <span data-i18n="deal.bulkFeeDesc">Застосується до поточного фільтра. Перерахує комісію, after-fee і чистий прибуток.</span><br>
@@ -1876,8 +1996,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="font-size:11px;color:var(--mu);padding-bottom:8px" data-i18n="deal.bulkFeeHint">0–100. Інші витрати не змінюються.</div>
     </div>
     <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
-      <button class="btn" onclick="g('bulkFeeModal').style.display='none'" data-i18n="cancel">Скасувати</button>
-      <button class="btn gr" onclick="applyBulkFee()">✅ <span data-i18n="apply">Застосувати</span></button>
+      <button class="btn" data-act="closeBulkFee" data-i18n="cancel">Скасувати</button>
+      <button class="btn gr" data-act="applyBulkFee">✅ <span data-i18n="apply">Застосувати</span></button>
     </div>
   </div>
 </div>
@@ -1887,11 +2007,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:24px;width:min(560px,95vw);max-height:90vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
       <div id="lotModalTitle" style="font-family:var(--font);font-size:13px;letter-spacing:2px;color:var(--a1)">💰 <span data-i18n="lot.title">КАЛЬКУЛЯТОР ЦІНИ</span></div>
-      <button onclick="closeLotModal()" data-i18n-aria="common.close" style="background:transparent;border:none;color:var(--mu);font-size:20px;cursor:pointer">✕</button>
+      <button data-act="closeLotModal" data-i18n-aria="common.close" style="background:transparent;border:none;color:var(--mu);font-size:20px;cursor:pointer">✕</button>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:16px">
-      <button id="lmBtnZX" class="btn on" onclick="setLotPlatform('zeusx')" style="flex:1;font-size:11px">⚡ ZeusX (10%)</button>
-      <button id="lmBtnFP" class="btn" onclick="setLotPlatform('funpay')" style="flex:1;font-size:11px">🔵 FunPay (7%)</button>
+      <button id="lmBtnZX" class="btn on" data-act="setLotPlatform" data-args='["zeusx"]' style="flex:1;font-size:11px">⚡ ZeusX (10%)</button>
+      <button id="lmBtnFP" class="btn" data-act="setLotPlatform" data-args='["funpay"]' style="flex:1;font-size:11px">🔵 FunPay (7%)</button>
     </div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div>
@@ -1901,11 +2021,11 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <div style="display:flex;gap:10px">
         <div style="flex:1">
           <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.buy">ЗАКУПІВЛЯ ($)</div>
-          <input id="lmBuyPrice" type="number" step="0.01" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" oninput="calcLotPrice()">
+          <input id="lmBuyPrice" type="number" step="0.01" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" data-input="calcLotPrice">
         </div>
         <div style="flex:1">
           <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.markup">НАЦІНКА %</div>
-          <input id="lmMarkup" type="number" value="30" min="0" max="500" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" oninput="calcLotPrice()">
+          <input id="lmMarkup" type="number" value="30" min="0" max="500" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" data-input="calcLotPrice">
         </div>
         <div style="flex:1">
           <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.sell">ПРОДАЖ ($)</div>
@@ -1926,8 +2046,8 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
       <span style="color:var(--mu);margin-left:12px" data-i18n="lot.afterFee">Після комісії: </span><span id="lmAfterFee" style="font-family:var(--font);font-weight:700;color:var(--gr)"></span>
     </div>
     <div style="display:flex;gap:8px;margin-top:18px">
-      <button onclick="copyLotLink()" class="btn gr" style="flex:1;font-size:12px;padding:10px">📋 <span data-i18n="lot.copy">КОПІЮВАТИ ДЛЯ ЛОТУ</span></button>
-      <button onclick="closeLotModal()" class="btn" data-i18n-aria="common.close" style="font-size:12px;padding:10px">✕</button>
+      <button data-act="copyLotLink" class="btn gr" style="flex:1;font-size:12px;padding:10px">📋 <span data-i18n="lot.copy">КОПІЮВАТИ ДЛЯ ЛОТУ</span></button>
+      <button data-act="closeLotModal" class="btn" data-i18n-aria="common.close" style="font-size:12px;padding:10px">✕</button>
     </div>
     <div id="lmResult" style="margin-top:10px;font-size:12px;text-align:center"></div>
   </div>
@@ -1938,7 +2058,7 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:22px;width:min(680px,95vw);max-height:88vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <div id="cmpTitle" class="ph" style="margin:0">⚖ <span data-i18n="sup.compareTitle">ПОРІВНЯННЯ ЦІН</span></div>
-      <button onclick="closeCmp()" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:20px;cursor:pointer">✕</button>
+      <button data-act="closeCmp" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:20px;cursor:pointer">✕</button>
     </div>
     <div id="cmpBody"></div>
   </div>
@@ -1949,12 +2069,12 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   <div style="background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:22px;width:min(640px,95vw);max-height:88vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <div id="histTitle" class="ph" style="margin:0">📈 <span data-i18n="sup.historyTitle">ІСТОРІЯ ЦІНИ</span></div>
-      <button onclick="closeHist()" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:22px;cursor:pointer">✕</button>
+      <button data-act="closeHist" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:22px;cursor:pointer">✕</button>
     </div>
     <div id="histBody"></div>
   </div>
 </div>
-<script>
+<script nonce="__CSP_NONCE__">
 // (v4.5: 326 демо-записів IMPORTED_DATA видалено — вони засівались у реальний P&L)
 // (v4.6: ручне внесення продажу більше не шле Telegram — тільки пошта + ціль)
 // ═══════════════════════════════════════════════
@@ -2107,6 +2227,7 @@ function applyFs(){
 }
 function setFs(d){ _fs += d; applyFs(); }
 function resetFs(){ _fs = 1; applyFs(); }
+function safeColor(c){var s=String(c==null?'':c).trim();return /^#[0-9a-fA-F]{3,8}$/.test(s)?s:'#7c8f6a'}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 // Безпечне посилання для href: тільки http(s), protocol-relative -> https.
 // "javascript:" / "data:" та інші схеми не рендеряться як клікабельні.
@@ -3410,7 +3531,7 @@ function mnavMoreClose(){
 }
 function mnavGo(id){
   try{ mnavMoreClose(); }catch(e){}
-  const tab=[...document.querySelectorAll('.tabs .tab')].find(x=>String(x.getAttribute('onclick')||'').includes("'"+id+"'"));
+  const tab=tabEl(id);
   if(!tab) return;
   sw(id,tab);
   if(id==='mail'){ clearOrderAlert(); try{ loadMailQueue(); }catch(e){} }
@@ -4047,7 +4168,7 @@ async function load2FA(){
     const d=await fetch('/api/2fa/status').then(r=>r.json());
     const st=g('twofaStatus');
     if(!st) return;
-    const _btn=[...document.querySelectorAll('button')].find(b=>b.getAttribute('onclick')==='setup2FA()');
+    const _btn=document.querySelector('button[data-act="setup2FA"]');
     if(!d.available){
       st.innerHTML='⚠ '+(LANG==='en'?'Enable a login password first':LANG==='ru'?'Сначала включи пароль входа':'Спочатку увімкни пароль входу');
       if(_btn){ _btn.disabled=true; _btn.style.opacity='.5'; _btn.title=(LANG==='en'?'Enable a login password first':LANG==='ru'?'Сначала включи пароль входа':'Спочатку увімкни пароль входу'); }
@@ -4145,8 +4266,8 @@ async function loadPlus(){
       + '<div style="font-size:12px;color:var(--mu);margin-bottom:14px">'+t('plus.features')+'</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
       + '<input id="licCode" placeholder="'+t('plus.codePh')+'" style="flex:1;min-width:260px;font-size:12px">'
-      + '<button class="btn gr" onclick="activateLicense()">'+t('plus.activate')+'</button>'
-      + (lic?'<button class="btn" onclick="deactivateLicense()">'+t('plus.deactivate')+'</button>':'')
+      + '<button class="btn gr" '+actAttr("activateLicense")+'>'+t('plus.activate')+'</button>'
+      + (lic?'<button class="btn" '+actAttr("deactivateLicense")+'>'+t('plus.deactivate')+'</button>':'')
       + '</div>'
       + (lic ? row(t('plus.plan'),lic.plan)+row(t('plus.expires'),lic.exp)+row(t('plus.days'),lic.days_left) : '<div class="al info">'+t('plus.needKey')+'</div>')
       + '<div class="ph" style="margin:18px 0 8px"><span>'+t('plus.pay')+'</span></div>'
@@ -4154,7 +4275,7 @@ async function loadPlus(){
       + pay('payUsdt',t('plus.usdt'),set.pay_usdt,'T... / 0x...') + pay('payBinance',t('plus.binance'),set.pay_binance,'Binance Pay ID')
       + pay('payPayoneer',t('plus.payoneer'),set.pay_payoneer,'email@payoneer') + pay('payTg',t('plus.tg'),set.pay_tg,'@ledger_os')
       + '</div>'
-      + '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="savePayDetails()">'+t('plus.save')+'</button><span style="font-size:11px;color:var(--mu)">'+t('plus.hint')+'</span></div>'
+      + '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" '+actAttr("savePayDetails")+'>'+t('plus.save')+'</button><span style="font-size:11px;color:var(--mu)">'+t('plus.hint')+'</span></div>'
       + '<div style="font-size:11px;color:var(--mu);margin-top:10px">'+t('plus.trialNote')+'</div>'
       + '<div style="font-size:11px;color:var(--mu);margin-top:4px">'+t('plus.stars')+'</div>'
       + '<div class="ph" style="margin:18px 0 8px"><span>TEAM</span></div><div id="teamBox">⏳</div>';
@@ -4234,9 +4355,9 @@ async function loadTeam(){
   try{
     const d=await fetch('/api/team').then(r=>r.json());
     if(!d.ok){ box.innerHTML='<div class="al info">'+esc(apiErrText(d))+'</div>'; return; }
-    const rows=(d.members||[]).filter(m=>m.active).map(m=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--brd)"><span>'+esc(m.name)+' · <b>'+esc(m.role)+'</b></span><button class="btn" style="font-size:11px;padding:4px 8px" onclick="teamRemoveMember(\''+m.id+'\')">✕</button></div>').join('');
+    const rows=(d.members||[]).filter(m=>m.active).map(m=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--brd)"><span>'+esc(m.name)+' · <b>'+esc(m.role)+'</b></span><button class="btn" style="font-size:11px;padding:4px 8px" '+actAttr("teamRemoveMember",[m.id])+'>✕</button></div>').join('');
     const inv=(d.invites||[]).map(i=>'<div style="font-size:11px;color:var(--mu);padding:4px 0">'+esc(i.name)+' · '+esc(i.role)+' · <a style="color:var(--gr)" target="_blank" href="'+location.origin+'/join?token='+encodeURIComponent(i.token)+'">'+L('посилання','link','ссылка')+'</a></div>').join('');
-    box.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="teamName" placeholder="'+L('Ім’я','Name','Имя')+'" style="flex:1;min-width:160px;font-size:12px"><select id="teamRole" style="font-size:12px;width:auto"><option value="manager">manager</option><option value="viewer">viewer</option></select><button class="btn gr" onclick="teamInvite()">'+L('Створити інвайт','Create invite','Создать инвайт')+'</button></div><div id="teamLink" style="font-size:12px;color:var(--gr);word-break:break-all;margin-bottom:6px"></div>'+(rows||'<div class="none">'+L('Немає учасників','No members','Нет участников')+'</div>')+(inv?'<div style="margin-top:8px">'+inv+'</div>':'');
+    box.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="teamName" placeholder="'+L('Ім’я','Name','Имя')+'" style="flex:1;min-width:160px;font-size:12px"><select id="teamRole" style="font-size:12px;width:auto"><option value="manager">manager</option><option value="viewer">viewer</option></select><button class="btn gr" '+actAttr("teamInvite")+'>'+L('Створити інвайт','Create invite','Создать инвайт')+'</button></div><div id="teamLink" style="font-size:12px;color:var(--gr);word-break:break-all;margin-bottom:6px"></div>'+(rows||'<div class="none">'+L('Немає учасників','No members','Нет участников')+'</div>')+(inv?'<div style="margin-top:8px">'+inv+'</div>':'');
   }catch(e){ box.innerHTML='<div class="al err">⚠ '+esc(String(e))+'</div>'; }
 }
 async function teamInvite(){
@@ -4289,7 +4410,7 @@ async function loadMobile(){
     if(!items.length){ box.innerHTML='<div class="al info">'+L('Посилання недоступне: застосунок слухає лише 127.0.0.1. Запусти з GT_BIND=0.0.0.0 для доступу з телефона.','No link: the app listens on 127.0.0.1 only. Start with GT_BIND=0.0.0.0 to allow phones.','Ссылка недоступна: приложение слушает только 127.0.0.1. Запусти с GT_BIND=0.0.0.0 для доступа с телефона.')+'</div>'; return; }
     window.__mobileItems=items;
     const sel=items.map((it,i)=>'<option value="'+i+'">'+esc(it.label==='lan'?L('локальна мережа','local network','локальная сеть'):L('поточне посилання','current link','текущая ссылка'))+' — '+esc(it.url)+'</option>').join('');
-    box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><select id="mobileSel" onchange="renderMobileQr()" style="flex:1;min-width:240px;font-size:12px">'+sel+'</select><button class="btn" onclick="copyMobileLink()" style="font-size:12px;padding:6px 10px">⧉ '+L('Копіювати','Copy','Копировать')+'</button></div>'
+    box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><select id="mobileSel" '+actAttr("renderMobileQr",[],"change")+' style="flex:1;min-width:240px;font-size:12px">'+sel+'</select><button class="btn" '+actAttr("copyMobileLink")+' style="font-size:12px;padding:6px 10px">⧉ '+L('Копіювати','Copy','Копировать')+'</button></div>'
       + '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start"><img id="mobileQr" alt="QR" style="width:180px;height:180px;background:#fff;border-radius:10px;padding:6px"><div style="flex:1;min-width:220px;line-height:1.7">'+L('Відскануй QR телефоном.','Scan the QR with your phone.','Отсканируй QR телефоном.')+'<br>'+L('Якщо є пароль — введи його на телефоні.','If a password is set, enter it on the phone.','Если есть пароль — введи его на телефоне.')+(d.auth?'<br><b style="color:var(--gr)">'+L('Потрібен пароль','Password required','Нужен пароль')+'</b>':'')+'</div></div>';
     if(!d.lan_ok && /(^|\/\/)(127\.0\.0\.1|localhost)/.test(String(d.origin||''))){ box.insertAdjacentHTML('beforeend','<div class="al info" style="margin-top:8px">'+L('Телефон у тій самій Wi‑Fi мережі зможе відкрити застосунок, якщо запустити його з GT_BIND=0.0.0.0. Зараз сервер слухає лише 127.0.0.1.','A phone on the same Wi‑Fi can open the app if you start it with GT_BIND=0.0.0.0. The server currently listens on 127.0.0.1 only.','Телефон в той же Wi‑Fi сети сможет открыть приложение, если запустить его с GT_BIND=0.0.0.0. Сейчас сервер слушает только 127.0.0.1.')+'</div>'); }
     renderMobileQr();
@@ -4746,7 +4867,7 @@ function openBulkRename(){
         <span style="color:var(--mu);margin-left:6px">${srcIcon(g.src)} ×${g.count}</span>
         <div style="font-size:9px;color:var(--mu)">${g.dates.join(', ')}</div>
       </div>
-      <input data-key="${key}" placeholder="${t('deal.bulkPlaceholder')}" style="flex:1;font-size:12px;padding:4px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx)">
+      <input data-key="${esc(key)}" placeholder="${t('deal.bulkPlaceholder')}" style="flex:1;font-size:12px;padding:4px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx)">
     </div>`).join('');
 
   g('bulkRenameList').innerHTML = html || '<div style="color:var(--mu);text-align:center;padding:20px">'+t('deal.bulkEmpty')+'</div>';
@@ -5062,8 +5183,8 @@ function renderPurchases(){
         + '<input id="ei_expenses" value="'+Number(p.expenses||0).toFixed(2)+'" type="number" step="0.01" min="0" placeholder="Інші витрати" style="'+inpStyle+'">'
         + '<div style="display:flex;gap:8px"><input id="ei_buy" value="'+(p.buy||0).toFixed(2)+'" type="number" step="0.01" placeholder="Купив" style="'+inpStyle+';flex:1"><input id="ei_sell" value="'+(p.sell||0).toFixed(2)+'" type="number" step="0.01" placeholder="Продав" style="'+inpStyle+';flex:1"></div>'
         + '<div style="display:flex;gap:8px">'
-        + '<button onclick="saveEdit('+p.id+')" style="flex:1;background:var(--gr);border:none;color:#000;padding:9px;border-radius:8px;font-size:13px;cursor:pointer;font-weight:700">✓ Зберегти</button>'
-        + '<button onclick="cancelEdit()" style="flex:1;background:transparent;border:1px solid var(--brd);color:var(--mu);padding:9px;border-radius:8px;font-size:13px;cursor:pointer">✕ Скасувати</button>'
+        + '<button '+actAttr("saveEdit",[p.id])+' style="flex:1;background:var(--gr);border:none;color:#000;padding:9px;border-radius:8px;font-size:13px;cursor:pointer;font-weight:700">✓ Зберегти</button>'
+        + '<button '+actAttr("cancelEdit")+' style="flex:1;background:transparent;border:1px solid var(--brd);color:var(--mu);padding:9px;border-radius:8px;font-size:13px;cursor:pointer">✕ Скасувати</button>'
         + '</div></div></div>';
     }
     return '<div class="bub">'
@@ -5073,10 +5194,10 @@ function renderPurchases(){
       + '<span class="bub-title">'+esc(p.title||'—')+'</span>'
       + '<div class="bub-acts">'
       + (p._ed
-          ? '<button class="bub-btn" onclick="editEdSale(\''+p._edId+'\')" title="Редагувати">✏</button>'
-            + '<button class="bub-btn del" onclick="delEdSale('+p._edId+')" title="Видалити">🗑</button>'
-          : '<button class="bub-btn" onclick="startEdit(\''+p.id+'\')" title="Редагувати">✏</button>'
-            + '<button class="bub-btn del" onclick="delPurchase('+p.id+')" title="Видалити">🗑</button>')
+          ? '<button class="bub-btn" '+actAttr("editEdSale",[p._edId])+' title="Редагувати">✏</button>'
+            + '<button class="bub-btn del" '+actAttr("delEdSale",[p._edId])+' title="Видалити">🗑</button>'
+          : '<button class="bub-btn" '+actAttr("startEdit",[p.id])+' title="Редагувати">✏</button>'
+            + '<button class="bub-btn del" '+actAttr("delPurchase",[p.id])+' title="Видалити">🗑</button>')
       + '</div></div>'
       + (()=>{
           const dcur=p.currency||'USD';
@@ -5099,10 +5220,10 @@ function renderPurchases(){
   const tot=Math.ceil(plFilt.length/pp), pag=g('plPag');
   if(tot<=1){pag.style.display='none';return;}
   let h='';
-  if(plPg>1)h+=`<button class="pb" onclick="plGo(${plPg-1})">←</button>`;
+  if(plPg>1)h+=`<button class="pb" ${actAttr("plGo",[plPg-1])}>←</button>`;
   const s=Math.max(1,plPg-2),en=Math.min(tot,plPg+2);
-  for(let i=s;i<=en;i++)h+=`<button class="pb${i===plPg?' on':''}" onclick="plGo(${i})">${i}</button>`;
-  if(plPg<tot)h+=`<button class="pb" onclick="plGo(${tot})">→</button>`;
+  for(let i=s;i<=en;i++)h+=`<button class="pb${i===plPg?' on':''}" ${actAttr("plGo",[i])}>${i}</button>`;
+  if(plPg<tot)h+=`<button class="pb" ${actAttr("plGo",[tot])}>→</button>`;
   h+=`<span style="font-size:10px;color:var(--mu)">${plFilt.length} ${plural(plFilt.length,'records')}</span>`;
   pag.innerHTML=h; pag.style.display='flex';
 }
@@ -5253,9 +5374,9 @@ async function loadCashflow(){
       var id=esc(x.id);
       const _st=(x.status||'hold'); const stLbl=t('cf.'+_st)||_st;
       return '<tr><td>'+esc(x.date||'')+'</td><td>'+esc(CF_NAMES[x.platform]||x.platform||'—')+'</td><td>$'+Number(x.amount||0).toFixed(2)+'</td><td>'+esc(stLbl)+'</td><td>'+esc(x.availableDate||'—')+'</td><td>'+esc((x.note||'').substring(0,60))+'</td><td style="white-space:nowrap">'
-        +'<button class="btn" style="padding:3px 7px;font-size:10px" onclick="cashflowSet(\''+id+'\',\'available\')">A</button> '
-        +'<button class="btn" style="padding:3px 7px;font-size:10px" onclick="cashflowSet(\''+id+'\',\'withdrawn\')">W</button> '
-        +'<button class="btn rd" style="padding:3px 7px;font-size:10px" onclick="cashflowDel(\''+id+'\')">✕</button>'
+        +'<button class="btn" style="padding:3px 7px;font-size:10px" '+actAttr("cashflowSet",[id,"available"])+'>A</button> '
+        +'<button class="btn" style="padding:3px 7px;font-size:10px" '+actAttr("cashflowSet",[id,"withdrawn"])+'>W</button> '
+        +'<button class="btn rd" style="padding:3px 7px;font-size:10px" '+actAttr("cashflowDel",[id])+'>✕</button>'
         +'</td></tr>';
     }).join('');
     el.innerHTML='<div style="overflow-x:auto"><table class="sup-table"><thead><tr><th>'+t('cf.date')+'</th><th>'+t('cf.platform')+'</th><th>'+t('cf.amount')+'</th><th>'+t('cf.status')+'</th><th>'+t('cf.availableDate')+'</th><th>'+t('cf.note')+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -6038,8 +6159,8 @@ function editEdSale(id){
     + `</div>`
     + `<div style="font-size:11px;color:var(--mu);margin-top:8px">${t('ed.profitHint')}</div>`
     + `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">`
-    + `<button class="btn" onclick="document.getElementById('edModal').remove()">${t('cancel')}</button>`
-    + `<button class="btn gr" onclick="saveEdEdit('${s.id}')">💾 ${t('save')}</button>`
+    + `<button class="btn" ${actAttr("closeEdModal")}>${t('cancel')}</button>`
+    + `<button class="btn gr" ${actAttr("saveEdEdit",[s.id])}>💾 ${t('save')}</button>`
     + `</div></div>`;
   document.body.appendChild(d);
   try{
@@ -6138,8 +6259,8 @@ function renderEldorado(){
             <span>↓${s.buy?'$'+(s.buy||0).toFixed(2):'—'}</span>
           </div>
           <div style="display:flex;gap:6px">
-            <button onclick="editEdSale('${s.id}')" style="background:transparent;border:1px solid var(--brd);color:var(--a1);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">✏</button>
-            <button onclick="delEdSale(${s.id})" style="background:transparent;border:1px solid var(--brd);color:var(--rd);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">🗑</button>
+            <button ${actAttr("editEdSale",[s.id])} style="background:transparent;border:1px solid var(--brd);color:var(--a1);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">✏</button>
+            <button ${actAttr("delEdSale",[s.id])} style="background:transparent;border:1px solid var(--brd);color:var(--rd);padding:5px 9px;border-radius:4px;font-size:12px;cursor:pointer">🗑</button>
           </div>
         </div>
       </div>`;
@@ -6153,8 +6274,8 @@ function renderEldorado(){
           ${s.category?`<span class="bub-chip">${esc(s.category)}</span>`:''}
           <span class="bub-title">${esc(s.title)}</span>
           <div class="bub-acts">
-            <button class="bub-btn" onclick="editEdSale('${s.id}')" title="Редагувати">✏</button>
-            <button class="bub-btn del" onclick="delEdSale(${s.id})" title="Видалити">🗑</button>
+            <button class="bub-btn" ${actAttr("editEdSale",[s.id])} title="Редагувати">✏</button>
+            <button class="bub-btn del" ${actAttr("delEdSale",[s.id])} title="Видалити">🗑</button>
           </div>
         </div>
         <div class="bub-stats">
@@ -6192,10 +6313,10 @@ function renderEldorado(){
   if(!pag) return;
   if(tot<=1){ pag.style.display='none'; return; }
   let h='';
-  if(edPg>1) h+=`<button class="pb" onclick="edGo(${edPg-1})">←</button>`;
+  if(edPg>1) h+=`<button class="pb" ${actAttr("edGo",[edPg-1])}>←</button>`;
   const s=Math.max(1,edPg-2), en=Math.min(tot,edPg+2);
-  for(let i=s;i<=en;i++) h+=`<button class="pb${i===edPg?' on':''}" onclick="edGo(${i})">${i}</button>`;
-  if(edPg<tot) h+=`<button class="pb" onclick="edGo(${tot})">→</button>`;
+  for(let i=s;i<=en;i++) h+=`<button class="pb${i===edPg?' on':''}" ${actAttr("edGo",[i])}>${i}</button>`;
+  if(edPg<tot) h+=`<button class="pb" ${actAttr("edGo",[tot])}>→</button>`;
   h+=`<span style="font-size:10px;color:var(--mu)">${edFilt.length} ${plural(edFilt.length,'records')}</span>`;
   pag.innerHTML=h; pag.style.display='flex';
 }
@@ -6304,7 +6425,7 @@ async function loadBuyList(force){
     el.dataset.loaded = '1';
     el.innerHTML = '<div class="bub-wrap">' + items.map(x => {
       const ttl = x.url
-        ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" style="color:var(--tx)">' + esc(x.title) + '</a>'
+        ? '<a href="' + esc(safeLinkUrl(x.url)) + '" target="_blank" rel="noopener" style="color:var(--tx)">' + esc(x.title) + '</a>'
         : esc(x.title);
       return '<div class="bub">'
         + '<div class="bub-head">'
@@ -6447,7 +6568,7 @@ function renderSupPage(){
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px">
-            <span style="display:inline-flex;padding:2px 7px;border-radius:5px;font-weight:700;border:1px solid;background:${p.sourceColor}18;color:${p.sourceColor};border-color:${p.sourceColor}38">${p.sourceEmoji} ${esc(p.sourceName)}</span>
+            <span style="display:inline-flex;padding:2px 7px;border-radius:5px;font-weight:700;border:1px solid;background:${safeColor(p.sourceColor)}18;color:${safeColor(p.sourceColor)};border-color:${safeColor(p.sourceColor)}38">${esc(p.sourceEmoji||'')} ${esc(p.sourceName)}</span>
             ${disc}
             ${cheapBadge(p.cheaper)}
             <span>${p.gone?'<span style="color:var(--mu)">—</span>':(p.available?'<span style="color:var(--gr)">✓ '+t('sup.availYes')+'</span>':'<span style="color:var(--rd)">✗ '+t('sup.availNo')+'</span>')}</span>
@@ -6455,10 +6576,10 @@ function renderSupPage(){
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%">
             <a href="${esc(safeLinkUrl(p.url))}" target="_blank" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a>
-            <button class="btn" style="padding:6px 10px" onclick="addTargetFromSup(_supItems[${i}])" title="Цільова ціна">🎯</button>
+            <button class="btn" style="padding:6px 10px" ${actAttr("addTargetFromSup",[_supItems[i]])} title="Цільова ціна">🎯</button>
             <button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button>
             <button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button>
-            <button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" onclick="openLotModal(_supItems[${i}])" title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button>
+            <button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" ${actAttr("openLotModal",[_supItems[i]])} title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button>
           </div>
         </div>
       </div>`;
@@ -6466,17 +6587,17 @@ function renderSupPage(){
   } else {
     g('supList').innerHTML=`<table class="sup-table"><thead><tr><th>${t('ct.name')}</th><th>${t('ct.src')}</th><th>${t('ct.price')}</th><th>${t('ct.disc')}</th><th>${t('ct.avail')}</th><th>${t('ct.date')}</th><th></th></tr></thead><tbody>`+
     page.map((p,i)=>{
-      const bc=`background:${p.sourceColor}18;color:${p.sourceColor};border-color:${p.sourceColor}38`;
+      const bc=`background:${safeColor(p.sourceColor)}18;color:${safeColor(p.sourceColor)};border-color:${safeColor(p.sourceColor)}38`;
       const _disc = Number(p.discount);
       const disc=p.isOnSale?`<span style="background:rgba(239,68,68,.1);color:var(--rd);border:1px solid rgba(239,68,68,.2);padding:1px 5px;border-radius:3px;font-size:11px;font-weight:700">${Number.isFinite(_disc)&&_disc>0?('-'+_disc+'%'):t('sup.sale')}</span>`:'—';
       const cheap=p.cheaper?`<span style="display:block;margin-top:3px;color:var(--rd);font-size:11px">💸 −$${Math.abs(p.cheaper.diff).toFixed(2)} · ${esc(p.cheaper.sourceName)}</span>`:'';
       return`<tr${p.gone?' style="opacity:.62"':''}><td style="max-width:300px"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" style="text-decoration:none;font-weight:600">${esc(p.title)}</a></td>
-        <td><span style="display:inline-flex;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;border:1px solid;${bc}">${p.sourceEmoji} ${esc(p.sourceName)}</span></td>
+        <td><span style="display:inline-flex;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;border:1px solid;${bc}">${esc(p.sourceEmoji||'')} ${esc(p.sourceName)}</span></td>
         <td><span style="font-size:14px;font-weight:800;color:${p.gone?'var(--mu)':'var(--gr)'}">$${(p.price||0).toFixed(2)}</span>${p.comparePrice>0?`<span style="font-size:11px;color:var(--mu);text-decoration:line-through;display:block">$${p.comparePrice.toFixed(2)}</span>`:''}${cheap}</td>
         <td>${disc}</td>
         <td>${p.gone?'<span style="color:var(--mu)">—</span>':(p.available?'<span style="color:var(--gr)">✓</span>':'<span style="color:var(--rd)">✗</span>')}</td>
         <td>${supAgeBadge(p, now, DAY)}</td>
-        <td style="white-space:nowrap;text-align:right"><div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a><button class="btn" style="padding:6px 10px" onclick="addTargetFromSup(_supItems[${i}])" title="Цільова ціна">🎯</button><button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button><button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button><button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" onclick="openLotModal(_supItems[${i}])" title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button></div></td></tr>`;
+        <td style="white-space:nowrap;text-align:right"><div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a><button class="btn" style="padding:6px 10px" ${actAttr("addTargetFromSup",[_supItems[i]])} title="Цільова ціна">🎯</button><button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button><button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button><button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" ${actAttr("openLotModal",[_supItems[i]])} title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button></div></td></tr>`;
     }).join('')+'</tbody></table>';
   }
   window._supItems=page;
@@ -6484,10 +6605,10 @@ function renderSupPage(){
   if(tot<=1){pag.style.display='none';return;}
   const cur=supPage.page;
   let h='';
-  if(cur>1)h+=`<button class="pb" onclick="supGo(${cur-1})">←</button>`;
+  if(cur>1)h+=`<button class="pb" ${actAttr("supGo",[cur-1])}>←</button>`;
   const s=Math.max(1,cur-2),en=Math.min(tot,cur+2);
-  for(let i=s;i<=en;i++)h+=`<button class="pb${i===cur?' on':''}" onclick="supGo(${i})">${i}</button>`;
-  if(cur<tot)h+=`<button class="pb" onclick="supGo(${tot})">→</button>`;
+  for(let i=s;i<=en;i++)h+=`<button class="pb${i===cur?' on':''}" ${actAttr("supGo",[i])}>${i}</button>`;
+  if(cur<tot)h+=`<button class="pb" ${actAttr("supGo",[tot])}>→</button>`;
   h+=`<span style="font-size:10px;color:var(--mu)">${supPage.total} · стор. ${cur}/${tot}</span>`;
   pag.innerHTML=h;pag.style.display='flex';
 }
@@ -6553,13 +6674,13 @@ function onbRender(){
                             : 'Choose language and currency');
   g('onbBody').innerHTML =
       '<div class="onb-lang" style="gap:10px">'
-    + '<button class="' + (LANG==='uk'?'on':'') + '" onclick="onbSetLang(\'uk\')">Українська</button>'
-    + '<button class="' + (LANG==='en'?'on':'') + '" onclick="onbSetLang(\'en\')">English</button>'
-    + '<button class="' + (LANG==='ru'?'on':'') + '" onclick="onbSetLang(\'ru\')">Русский</button>'
+    + '<button class="' + (LANG==='uk'?'on':'') + '" '+actAttr("onbSetLang",["uk"])+'>Українська</button>'
+    + '<button class="' + (LANG==='en'?'on':'') + '" '+actAttr("onbSetLang",["en"])+'>English</button>'
+    + '<button class="' + (LANG==='ru'?'on':'') + '" '+actAttr("onbSetLang",["ru"])+'>Русский</button>'
     + '</div>'
     + '<div style="margin-top:14px"><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:5px">'+(LANG==='en'?'CURRENCY':LANG==='ru'?'ВАЛЮТА':'ВАЛЮТА')+'</div>'
-    + '<select id="onbCur" onchange="onbSetCurrency(this.value)" style="width:100%;font-size:15px">'+currencyOptions(_cur)+'</select></div>'
-    + '<button class="btn gr" style="width:100%;margin-top:14px;padding:12px" onclick="onbDone()">'+(LANG==='en'?'Start':LANG==='ru'?'Начать':'Почати')+'</button>'
+    + '<select id="onbCur" '+actAttr("onbSetCurrency",[{tok:"@value"}],"change")+' style="width:100%;font-size:15px">'+currencyOptions(_cur)+'</select></div>'
+    + '<button class="btn gr" style="width:100%;margin-top:14px;padding:12px" '+actAttr("onbDone")+'>'+(LANG==='en'?'Start':LANG==='ru'?'Начать':'Почати')+'</button>'
     + '<div style="color:var(--mu);font-size:11.5px;margin-top:12px;text-align:center">'
     + t('onb.hint')+'</div>';
 }
@@ -6663,7 +6784,7 @@ async function openCompare(id){
       ms.forEach(m=>{
         const diff=Number(m.diff||0);
         const cls=diff<0?'pr-cheaper':diff>0?'pr-expensive':'pr-same';
-        html+=`<tr><td style="white-space:nowrap">${m.sourceEmoji||''} ${esc(m.sourceName||'')}</td>
+        html+=`<tr><td style="white-space:nowrap">${esc(m.sourceEmoji||'')} ${esc(m.sourceName||'')}</td>
           <td style="max-width:260px"><a href="${esc(safeLinkUrl(m.url))}" target="_blank" style="color:var(--tx);text-decoration:none">${esc((m.title||'').substring(0,80))}</a><span style="color:var(--mu);font-size:9px"> · ${m.match}%</span></td>
           <td style="text-align:right;font-family:var(--font)">$${(m.price||0).toFixed(2)}</td>
           <td style="text-align:right" class="cmp-pr ${cls}">${diff>0?'+':''}${diff.toFixed(2)}$</td></tr>`;
@@ -6749,14 +6870,14 @@ async function loadOffers(force){
           }
           return '<tr>'
             + '<td style="max-width:380px">' + (o.url
-                ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener" style="font-weight:600">' + esc((o.title || '').slice(0, 90)) + '</a>'
+                ? '<a href="' + esc(safeLinkUrl(o.url)) + '" target="_blank" rel="noopener" style="font-weight:600">' + esc((o.title || '').slice(0, 90)) + '</a>'
                 : '<b>' + esc((o.title || '').slice(0, 90)) + '</b>') + '</td>'
             + '<td>' + esc(o.game || '—') + '</td>'
             + '<td style="color:var(--gr);font-weight:700">$' + Number(o.price || 0).toFixed(2) + '</td>'
             + '<td>' + supTxt + '</td>'
             + '<td>' + diff + '</td>'
             + '<td>' + (o.qty ?? '—') + '</td>'
-            + '<td>' + (o.url ? '<a class="ilnk" href="' + esc(o.url) + '" target="_blank" rel="noopener">↗</a>' : '') + '</td>'
+            + '<td>' + (o.url ? '<a class="ilnk" href="' + esc(safeLinkUrl(o.url)) + '" target="_blank" rel="noopener">↗</a>' : '') + '</td>'
             + '</tr>';
         }).join('')
       + '</tbody></table>';
@@ -6929,10 +7050,10 @@ function renderOnline(){
       +'<div class="online-head"><div class="online-title"><span class="online-dot '+cls+'"></span>'+T.always+'</div>'
       +'<span class="online-pill '+cls+'" role="status" aria-live="polite">● '+label+'</span></div>'
       +'<div class="online-row">'
-      +'<button type="button" class="online-toggle '+(d.enabled?'on':'')+'" data-onl-toggle="'+p+'" aria-pressed="'+(d.enabled?'true':'false')+'" onclick="saveOnline(\''+p+'\')" aria-label="'+esc(T.always)+'">'
+      +'<button type="button" class="online-toggle '+(d.enabled?'on':'')+'" data-onl-toggle="'+p+'" aria-pressed="'+(d.enabled?'true':'false')+'" '+actAttr("saveOnline",[p])+' aria-label="'+esc(T.always)+'">'
       +'<span class="online-knob" aria-hidden="true"></span><span>'+(d.enabled?T.tglOn:T.tglOff)+'</span></button>'
       +'<span class="online-last">'+(ago!==null?(T.checked+' '+ago+T.minAgo):T.notChecked)+'</span>'
-      +'<button class="online-refresh" onclick="saveOnline(\''+p+'\',true)">↻ '+T.refresh+'</button>'
+      +'<button class="online-refresh" '+actAttr("saveOnline",[p,true])+'>↻ '+T.refresh+'</button>'
       +'</div>'
       +'<div class="online-note">'+esc(T.note)+'</div>'
       +(d.error?'<div class="online-err">'+esc(apiErrText({error_code:d.error_code,error:d.error}).slice(0,160))+'</div>':'')
@@ -7052,7 +7173,7 @@ function notifyNewOrder(n){
   toast('🔔 '+t('order.new')+': '+n);
 }
 function goOrders(){
-  const tab=[...document.querySelectorAll('.tab')].find(x=>String(x.getAttribute('onclick')||'').includes("'mail'"));
+  const tab=tabEl('mail');
   if(tab) tab.click();
 }
 function clearOrderAlert(){
@@ -7189,7 +7310,7 @@ function tbRenderGames(games){
       : (sup>0 ? '<span class="tb-badge blue">від $'+sup.toFixed(2)+'</span>' : '<span class="tb-badge">'+(x.queries||[]).length+' кат.</span>');
     return '<div class="tb-gcard'+(on?' on':'')+'" data-tbgame="'+escA(x.name)+'">'
       + badge
-      + '<div class="tb-pickrow"><input type="checkbox" '+(on?'checked':'')+' onchange="tbPick(\''+escA(x.name)+'\',this.checked)">'
+      + '<div class="tb-pickrow"><input type="checkbox" '+(on?'checked':'')+' '+actAttr("tbPick",[x.name,{tok:"@checked"}],"change")+'>'
       + '<span class="tb-gname">'+escA(x.name)+'</span></div>'
       + '<div class="tb-gprice">'+priceTxt+(ratio? '<small>×'+ratio.toFixed(1)+'</small>':'')+'</div>'
       + '<div class="tb-gmeta">'+meta+'</div>'
@@ -7217,7 +7338,7 @@ function tbRenderChips(){
   if(!sel.length){ box.innerHTML = '<span class="tb-chip">'+t('tb.selNoneHint')+'</span>'; return; }
   const head = sel.slice(0, 8).map(function(x){ return '<span class="tb-chip on">'+esc(x.name)+' ×</span>'; }).join('');
   const more = sel.length > 8 ? '<span class="tb-chip more">+'+(sel.length-8)+' '+t('tb.more')+'</span>' : '';
-  box.innerHTML = head + more + '<span class="tb-chip" style="border-style:dashed;cursor:pointer" onclick="tbFocusAdd()">＋ '+t('tb.gameAdd')+'</span>';
+  box.innerHTML = head + more + '<span class="tb-chip" style="border-style:dashed;cursor:pointer" '+actAttr("tbFocusAdd")+'>＋ '+t('tb.gameAdd')+'</span>';
 }
 function tbRenderKpis(d){
   const box = g('tbKpis'); if(!box) return;
@@ -7284,7 +7405,7 @@ async function loadTaobao(statusOnly){
         ci.innerHTML = '🛒 <b>'+t('tb.cart')+': ' + c.count + ' ' + plural(c.count,'lots') + '</b> · ¥' + Number(c.cny || 0).toFixed(2)
           + ' · $' + Number(c.usd || 0).toFixed(2)
           + ' · <span style="color:var(--yw)">' + t('tb.cardWithMiddleman') + ' $' + Number(c.landed || 0).toFixed(2) + '</span>'
-          + ' <button class="btn" style="font-size:10px;padding:2px 8px" onclick="tbCartClear()">'+t('tb.clear')+'</button>';
+          + ' <button class="btn" style="font-size:10px;padding:2px 8px" '+actAttr("tbCartClear")+'>'+t('tb.clear')+'</button>';
       } else {
         ci.innerHTML = '<span style="color:var(--mu)">🛒 '+t('tb.cartEmpty')+'</span>';
       }
@@ -7456,7 +7577,7 @@ function renderTaobao(){
         + '<td>' + (_href ? '<a class="ilnk" href="' + esc(_href) + '" target="_blank" rel="noopener">↗</a>' : '<span style="color:var(--mu)">—</span>') + '</td></tr>';
       }).join('')
     + '</tbody></table>'
-    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" onclick="tbShowAll=true;renderTaobao()">' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
+    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" '+actAttr("tbShowAllNow")+'>' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
 }
 
 // 📦 Склад
@@ -7518,11 +7639,11 @@ function renderInventory(){
     : '<span style="color:var(--yw);font-weight:700">'+t('inv.inStockShort')+'</span>';
   el.innerHTML = '<div class="bub-wrap">' + list.slice().reverse().map(x => {
     const _ia=(d)=>'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
-    const acts = (x.status === 'in_stock' ? '<button class="bub-btn" onclick="invSell(\'' + esc(x.id) + '\')" title="'+esc(t('inv.actSell'))+'">'+_ia('M12 3v18M16.5 7.5a3.5 3.5 0 0 0-3.5-3H11a3 3 0 0 0 0 6h2a3 3 0 0 1 0 6h-2a3.5 3.5 0 0 1-3.5-3')+'</button>' : '')
-      + (x.status !== 'sold' ? '<button class="bub-btn" onclick="invStatus(\'' + esc(x.id) + '\',\'sold\')" title="'+esc(t('inv.actSold'))+'">'+_ia('M4 12l5 5L20 6')+'</button>' : '')
-      + (x.status !== 'in_stock' ? '<button class="bub-btn" onclick="invStatus(\'' + esc(x.id) + '\',\'in_stock\')" title="'+esc(t('inv.actReturn'))+'">'+_ia('M9 14L4 9l5-5M4 9h12a4 4 0 0 1 0 8h-2')+'</button>' : '')
-      + '<button class="bub-btn" onclick="invStatus(\'' + esc(x.id) + '\',\'written_off\')" title="'+esc(t('inv.actOff'))+'">'+_ia('M5 5l14 14M19 5L5 19')+'</button>'
-      + '<button class="bub-btn del" onclick="invDelete(\'' + esc(x.id) + '\')" title="'+esc(t('inv.actDelete'))+'">'+_ia('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')+'</button>';
+    const acts = (x.status === 'in_stock' ? '<button class="bub-btn" '+actAttr("invSell",[x.id])+' title="'+esc(t('inv.actSell'))+'">'+_ia('M12 3v18M16.5 7.5a3.5 3.5 0 0 0-3.5-3H11a3 3 0 0 0 0 6h2a3 3 0 0 1 0 6h-2a3.5 3.5 0 0 1-3.5-3')+'</button>' : '')
+      + (x.status !== 'sold' ? '<button class="bub-btn" '+actAttr("invStatus",[x.id,"sold"])+' title="'+esc(t('inv.actSold'))+'">'+_ia('M4 12l5 5L20 6')+'</button>' : '')
+      + (x.status !== 'in_stock' ? '<button class="bub-btn" '+actAttr("invStatus",[x.id,"in_stock"])+' title="'+esc(t('inv.actReturn'))+'">'+_ia('M9 14L4 9l5-5M4 9h12a4 4 0 0 1 0 8h-2')+'</button>' : '')
+      + '<button class="bub-btn" '+actAttr("invStatus",[x.id,"written_off"])+' title="'+esc(t('inv.actOff'))+'">'+_ia('M5 5l14 14M19 5L5 19')+'</button>'
+      + '<button class="bub-btn del" '+actAttr("invDelete",[x.id])+' title="'+esc(t('inv.actDelete'))+'">'+_ia('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')+'</button>';
     return '<div class="bub">'
       + '<div class="bub-head">'
       + '<span class="bub-date">' + esc(fmtDate(x.date)) + '</span>'
@@ -7535,7 +7656,7 @@ function renderInventory(){
       + '<span class="bs">'+t('inv.status')+' ' + badge(x.status) + '</span>'
       + (x.source ? '<span class="bs">'+t('inv.sourceShort')+' <b>' + esc(x.source) + '</b></span>' : '')
       + (x.has_account ? '<span class="bs">🔑 <b>' + esc(x.account_hint || 'дані') + '</b>'
-          + '<button class="bub-btn" style="margin-left:8px" onclick="openInvSecret(\'' + esc(x.id) + '\')">'+t('show')+'</button></span>' : '')
+          + '<button class="bub-btn" style="margin-left:8px" '+actAttr("openInvSecret",[x.id])+'>'+t('show')+'</button></span>' : '')
       + '</div></div>';
   }).join('') + '</div>';
 }
@@ -7570,7 +7691,7 @@ function invSell(id){
   const x = (invItems||[]).find(i=>String(i.id)===String(id));
   if(!x){ toast('⚠ ' + t('inv.empty'), false); return; }
   _invSellId = x.id;
-  const tab = [...document.querySelectorAll('.tab')].find(el=>String(el.getAttribute('onclick')||'').includes("'tracker'"));
+  const tab = tabEl('tracker');
   if(tab) sw('tracker', tab);
   g('plTitle').value = x.title || '';
   g('plBuy').value = Number(x.cost||0).toFixed(2);
@@ -7718,9 +7839,11 @@ async function reportPdf(){
       '</table>'+
       ((d.items&&d.items.length)?('<h2 style="font-size:15px;margin:24px 0 6px">'+esc(t('rep.deals'))+'</h2><table><thead><tr><th style="text-align:left;font-size:11px;color:#666;border-bottom:1px solid #ccc">Дата</th><th style="text-align:left;font-size:11px;color:#666;border-bottom:1px solid #ccc">Назва</th><th style="text-align:left;font-size:11px;color:#666;border-bottom:1px solid #ccc">Майданчик</th><th style="text-align:right;font-size:11px;color:#666;border-bottom:1px solid #ccc">Продаж</th><th style="text-align:right;font-size:11px;color:#666;border-bottom:1px solid #ccc">Комісія</th><th style="text-align:right;font-size:11px;color:#666;border-bottom:1px solid #ccc">Собівартість</th><th style="text-align:right;font-size:11px;color:#666;border-bottom:1px solid #ccc">Прибуток</th></tr></thead><tbody>'+d.items.slice(0,200).map(function(x){return '<tr><td>'+esc(x.date)+'</td><td>'+esc((x.title||'').substring(0,55))+'</td><td>'+esc(x.platform||'')+'</td><td style="text-align:right">$'+Number(x.sell||0).toFixed(2)+'</td><td style="text-align:right">$'+Number(x.fee||0).toFixed(2)+'</td><td style="text-align:right">$'+Number(x.buy||0).toFixed(2)+'</td><td style="text-align:right;font-weight:700">$'+Number(x.profit||0).toFixed(2)+'</td></tr>';}).join('')+'</tbody></table>'+((d.items.length>200)?'<div class="note">Показано перші 200 угод.</div>':'')):'')+
       '<div class="note">'+esc(t('rep.formula'))+'</div>'+
-      '<button onclick="window.print()" style="margin-top:20px;padding:9px 14px">Друк / Зберегти PDF</button>'+
+      '<button '+actAttr("printPage")+' style="margin-top:20px;padding:9px 14px">Друк / Зберегти PDF</button>'+
       '</body></html>';
     w.document.open(); w.document.write(html); w.document.close();
+    /* попап без nonce: кнопку друку підписуємо з opener-а, inline-обробник там заблоковано CSP */
+    try{ const _b=w.document.querySelector('button[data-act]'); if(_b) _b.addEventListener('click', function(){ w.print(); }); }catch(e){}
     setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 350);
   }catch(e){ toast('⚠ '+e, false); }
 }
@@ -7843,7 +7966,7 @@ function calcMarkets(){
         + '<td style="color:' + (m.profit>=0?'var(--gr)':'var(--rd)') + ';font-weight:700">' + (m.profit>=0?'+':'') + '$' + m.profit.toFixed(2) + '</td>'
         + '<td>' + m.margin.toFixed(1) + '%</td></tr>'; }).join('')
     + '</tbody></table>'
-    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" onclick="tbShowAll=true;renderTaobao()">' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
+    + (list.length > 60 && !tbShowAll ? '<div style="padding:12px;text-align:center"><button class="btn" '+actAttr("tbShowAllNow")+'>' + t('tb.showAll') + ' (' + list.length + ')</button></div>' : '');
 }
 
 async function loadMailQueue(force){
@@ -7903,7 +8026,7 @@ async function mailCookieHint(){
     const st = await fetch('/api/secrets/status').then(r => r.json());
     box.innerHTML = st.funpay_cookie ? '' :
       '<div class="al warn" style="margin-bottom:12px">⚠ <b>FunPay:</b> ' + (LANG==='uk'?'cookie не задано — замовлення з FunPay сюди не надходять.':(LANG==='ru'?'cookie не задан — заказы с FunPay сюда не поступают.':'cookie is not set — FunPay orders do not arrive here.')) + ' <button class="btn" style="font-size:11px;padding:3px 9px" '
-      + 'onclick="openCookiePanel()">' + (LANG==='uk'?'Вставити cookie':(LANG==='ru'?'Вставить cookie':'Paste cookie')) + '</button></div>';
+      + actAttr("openCookiePanel")+'>' + (LANG==='uk'?'Вставити cookie':(LANG==='ru'?'Вставить cookie':'Paste cookie')) + '</button></div>';
   }catch(e){}
 }
 
@@ -7945,12 +8068,12 @@ function renderMailQueue(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${status}
-          ${canEd?`<button class="btn gr" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','add_ed')">➕ ELDORADO</button>`:''}
-          ${canPl?`<button class="btn" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','add_pl')">➕ P&amp;L</button>`:''}
-          ${isOrder?`<button class="btn" onclick="openReplyGenerator('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}')">💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
-          ${isOrder?`<button class="btn" onclick="mailDraft('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}')">📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
-          ${m.status==='new'?`<button class="btn" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','ignore')">✕</button>`:''}
-          <button class="btn rd" onclick="mailAct('${esc(String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''))}','remove')">🗑</button>
+          ${canEd?`<button class="btn gr" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"add_ed"])}>➕ ELDORADO</button>`:''}
+          ${canPl?`<button class="btn" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"add_pl"])}>➕ P&amp;L</button>`:''}
+          ${isOrder?`<button class="btn" ${actAttr("openReplyGenerator",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,'')])}>💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
+          ${isOrder?`<button class="btn" ${actAttr("mailDraft",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,'')])}>📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
+          ${m.status==='new'?`<button class="btn" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"ignore"])}>✕</button>`:''}
+          <button class="btn rd" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"remove"])}>🗑</button>
         </div>
       </div>
     </div>`;
@@ -7972,7 +8095,7 @@ async function mailDraft(id){
   window._mailDraftId=id;
   const platTxt=String(item.platform||'').toLowerCase();
   const plat=platTxt.includes('zeus')?'zeusx':platTxt.includes('fun')?'funpay':platTxt.includes('eldorado')?'eldorado':'other';
-  const tab=[...document.querySelectorAll('.tabs .tab')].find(x=>String(x.getAttribute('onclick')||'').includes("'tracker'"));
+  const tab=tabEl('tracker');
   if(tab) sw('tracker',tab);
   plPlatPick(plat);
   g('plTitle').value=(item.subject||item.game||'').trim();
@@ -8063,7 +8186,7 @@ function renderReplyGenerator(){
   const langs=[['uk','УКРАЇНСЬКА'],['en','ENGLISH'],['ru','РУССКИЙ']];
   body.innerHTML=langs.map(([code,label])=>'<div style="background:var(--card2);border:1px solid var(--brd);border-radius:10px;padding:10px">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px"><b style="font-size:11px;letter-spacing:.08em;color:var(--mu)">'+label+'</b>'+
-    '<button class="btn gr" style="font-size:10px;padding:3px 9px" onclick="copyReply(\''+code+'\',this)">📋 '+esc(t('reply.copy'))+'</button></div>'+
+    '<button class="btn gr" style="font-size:10px;padding:3px 9px" '+actAttr("copyReply",[code,{tok:"@el"}])+'>📋 '+esc(t('reply.copy'))+'</button></div>'+
     '<div style="font-size:12px;line-height:1.55;white-space:pre-wrap">'+esc(_replyCache[code])+'</div></div>').join('');
 }
 function regenReply(){ _replyRound++; renderReplyGenerator(); }
@@ -8411,7 +8534,7 @@ g('lotModal').addEventListener('click', e=>{ if(e.target===g('lotModal')) closeL
   }, 60000);
 })();
 </script>
-<script>
+<script nonce="__CSP_NONCE__">
 Object.assign(I18N.uk, {'tk.check':'Перевірити токени','tk.checking':'Перевіряю токени…','fs.title':'Розмір шрифту','fs.reset':'Скинути'});
 Object.assign(I18N.en, {'fs.title':'Font size','fs.reset':'Reset'});
 Object.assign(I18N.ru, {'fs.title':'Размер шрифта','fs.reset':'Сбросить'});
@@ -9530,11 +9653,11 @@ function renderCmdk(q){
   const box=g('cmdkList'); if(!box) return;
   const s=String(q||'').toLowerCase();
   const items=CMDK_ITEMS.filter(x=>!s||_cmdkLabel(x).toLowerCase().includes(s)||x[0].includes(s));
-  box.innerHTML=items.map(x=>'<button class="cmdk-item" data-tab="'+x[0]+'" onclick="runCmdk(\''+x[0]+'\')" style="display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--fg);padding:9px 10px;border-radius:8px;font-size:13px;cursor:pointer">'+_cmdkLabel(x)+'</button>').join('');
+  box.innerHTML=items.map(x=>'<button class="cmdk-item" data-tab="'+x[0]+'" '+actAttr("runCmdk",[x[0]])+' style="display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--fg);padding:9px 10px;border-radius:8px;font-size:13px;cursor:pointer">'+_cmdkLabel(x)+'</button>').join('');
 }
 function runCmdk(tab){
   closeCmdk();
-  const el=[...document.querySelectorAll('.tab')].find(x=>String(x.getAttribute('onclick')||'').includes("'"+tab+"'"));
+  const el=tabEl(tab);
   if(el) el.click();
 }
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'){ e.preventDefault(); const m=g('cmdk'); if(m&&m.style.display==='flex') closeCmdk(); else openCmdk(); } else if(e.key==='Escape'){ closeCmdk(); } });
@@ -9842,12 +9965,224 @@ function translateAll(){
   });
 })();
 </script>
-<div id="cmdk" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Пошук дії" data-i18n-aria="cmdk.title" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:12000;align-items:flex-start;justify-content:center;padding-top:14vh" onclick="if(event.target===this)closeCmdk()">
+<div id="cmdk" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Пошук дії" data-i18n-aria="cmdk.title" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:12000;align-items:flex-start;justify-content:center;padding-top:14vh" data-act="cmdkBackdrop" data-args='["@event"]'>
   <div style="width:min(560px,94vw);background:var(--card);border:1px solid var(--brd);border-radius:14px;padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)">
-    <input id="cmdkInput" aria-label="Пошук дії" data-i18n-aria="cmdk.title" placeholder="Ctrl+K — пошук дії" oninput="renderCmdk(this.value)" onkeydown="if(event.key==='Escape')closeCmdk();if(event.key==='Enter'){const b=document.querySelector('#cmdkList .cmdk-item');if(b)b.click();}" style="width:100%;font-size:15px;padding:10px 12px;margin-bottom:8px">
+    <input id="cmdkInput" aria-label="Пошук дії" data-i18n-aria="cmdk.title" placeholder="Ctrl+K — пошук дії" data-input="renderCmdk" data-args='["@value"]' data-keydown="cmdkKeys" data-keydown-args='["@event"]' style="width:100%;font-size:15px;padding:10px 12px;margin-bottom:8px">
     <div id="cmdkList"></div>
   </div>
 </div>
+<!-- CSP: реєстр дій (генерує scripts/csp/gen_registry.py) -->
+<script nonce="__CSP_NONCE__">
+/* CSP:ACTS-START — генерує scripts/csp/gen_registry.py; не редагувати вручну */
+Object.assign(ACTS, {
+  activateLicense,
+  addEdorado,
+  addPLRecord,
+  addTargetFromSup,
+  applyBulkFee,
+  applyBulkRename,
+  applyProfileFee,
+  backupExport,
+  backupNow,
+  backupRestoreTest,
+  backupVerify,
+  calcLotPrice,
+  calcMarkets,
+  cancelEdit,
+  cashflowAdd,
+  cashflowDel,
+  cashflowSet,
+  chView,
+  changePassword,
+  checkGmailNow,
+  checkNews,
+  checkUpdates,
+  clearCookies,
+  clearInvSell,
+  clearMailQueue,
+  closeBulkFee,
+  closeBulkRename,
+  closeCmp,
+  closeEdModal,
+  closeHist,
+  closeInvSecret,
+  closeLotModal,
+  closeReplyGenerator,
+  cmdkBackdrop,
+  cmdkKeys,
+  cookieFromBrowser,
+  copyAgent,
+  copyInvSecret,
+  copyLotLink,
+  copyMobileLink,
+  copyRecovery,
+  copyReply,
+  createDemoOrder,
+  csvImport,
+  deactivateLicense,
+  dealClearAll,
+  delEdSale,
+  delPurchase,
+  demoClear,
+  demoLoad,
+  diagAndTokens,
+  disable2FA,
+  edGo,
+  edPageReset,
+  edRangeChange,
+  editEdSale,
+  enable2FA,
+  enableOrderNotifications,
+  exportCSV,
+  exportEdCsv,
+  exportEncrypted,
+  exportFullExcel,
+  genHttps,
+  gmailDisconnect,
+  goOrders,
+  importBackup,
+  importCashflowCsv,
+  importCsvFile,
+  importEdCsv,
+  invAdd,
+  invDelete,
+  invSell,
+  invStatus,
+  load2FA,
+  loadAnalytics,
+  loadAudit,
+  loadBuyList,
+  loadInventory,
+  loadMailQueue,
+  loadOffers,
+  loadPlatforms,
+  loadReport,
+  loadSupply,
+  logoutAll,
+  lotsCsv,
+  mailAct,
+  mailDraft,
+  mnavGo,
+  mnavMoreToggle,
+  navBuy,
+  navChannels,
+  navInventory,
+  navMail,
+  navPlus,
+  navSetup,
+  navStats,
+  navSupply,
+  navTaobao,
+  onbDone,
+  onbNext,
+  onbSetCurrency,
+  onbSetLang,
+  onbSkip,
+  openBulkFee,
+  openBulkRename,
+  openCookiePanel,
+  openInvSecret,
+  openLotModal,
+  openReplyGenerator,
+  ovGoChannels,
+  ovGoMail,
+  ovGoTaobao,
+  ovGoTracker,
+  pickCurrency,
+  pickTheme,
+  plCurPick,
+  plFeeInput,
+  plGo,
+  plPlatPick,
+  plPlatToggle,
+  plRangeChange,
+  plToggleMore,
+  plZeusRankPick,
+  playOrderSound,
+  printPage,
+  pwDisable,
+  pwEnable,
+  pwaBackdropClose,
+  pwaCopyLink: function(){ return window.pwaCopyLink && window.pwaCopyLink.apply(this, arguments); },
+  pwaDownloadShortcut: function(){ return window.pwaDownloadShortcut && window.pwaDownloadShortcut.apply(this, arguments); },
+  pwaHelpClose,
+  pwaInstall: function(){ return window.pwaInstall && window.pwaInstall.apply(this, arguments); },
+  refreshMobile,
+  refreshRate,
+  refreshSuppliers,
+  regenRecovery,
+  regenReply,
+  reloadPage,
+  renderCmdk,
+  renderInventory,
+  renderMobileQr,
+  renderPurchases,
+  renderRevenueChart,
+  renderStats,
+  renderSupply,
+  renderTaobao,
+  reportPdf,
+  resetFs,
+  runBackup,
+  runCmdk,
+  runSalesImport,
+  saveAutoAddOrders,
+  saveBackupEncryption,
+  saveBackupSettings,
+  saveCloud,
+  saveCookies,
+  saveDesktopPrefs,
+  saveEdEdit,
+  saveEdit,
+  saveFeeProfiles,
+  saveGmail,
+  saveHttps,
+  saveNotify,
+  saveOnline,
+  savePayDetails,
+  savePayoutRules,
+  savePriceTargets,
+  saveRate,
+  saveRecoveryEmail,
+  saveSchedule,
+  saveScraperKeys,
+  saveTaxRate,
+  saveTg,
+  saveVault,
+  setCompact,
+  setFs,
+  setLang,
+  setLotPlatform,
+  setup2FA,
+  startEdit,
+  suggestEdBuy,
+  supAdd,
+  supGo,
+  sw,
+  syncPLToServer,
+  tbAddGame,
+  tbAddManual,
+  tbCartClear,
+  tbEnrich,
+  tbFocusAdd,
+  tbHowOpen,
+  tbPick,
+  tbRequest,
+  tbSaveMin,
+  tbSetGame,
+  tbSetRegion,
+  tbSetSeg,
+  tbSetSort,
+  tbShowAllNow,
+  tbToggleAll,
+  teamInvite,
+  teamRemoveMember,
+  testTg,
+  tgDisconnect,
+  updateFeePreview
+});
+/* CSP:ACTS-END */
+</script>
 </body>
 </html>"""
 
