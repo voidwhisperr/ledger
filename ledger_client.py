@@ -153,7 +153,9 @@ def notify(n, subject, lang="uk"):
             title, text = "Ledger+", "New order: " + (subject or str(n))
         else:
             title, text = "Ledger+", "Нове замовлення: " + (subject or str(n))
-        icon = str(ASSET_DIR / "ledger-plus-192.png")
+        icon = str(ASSET_DIR / "tray-ledger-plus.png")
+        if not pathlib.Path(icon).exists():
+            icon = str(ASSET_DIR / "ledger-plus-192.png")
         if not pathlib.Path(icon).exists():
             icon = str(ASSET_DIR / "app-icon-192.png")
         toast = Notification(app_id="Ledger+", title=title, msg=text, duration="short", icon=icon)
@@ -350,7 +352,9 @@ def main():
     try:
         import pystray
         from PIL import Image
-        icon_path = ASSET_DIR / "ledger-plus-192.png"
+        icon_path = ASSET_DIR / "tray-ledger-plus.png"
+        if not icon_path.exists():
+            icon_path = ASSET_DIR / "ledger-plus-192.png"
         if not icon_path.exists():
             icon_path = ASSET_DIR / "app-icon-192.png"
         image = Image.open(icon_path)

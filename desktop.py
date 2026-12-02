@@ -320,9 +320,14 @@ def main():
     try:
         import pystray
         from PIL import Image
-        icon_path = APP_DIR / "assets" / ("ledger-192.png" if not is_plus else "ledger-plus-192.png")
+        # tray: закруглений значок з прозорим тлом (ledger-192.png — суцільний квадрат,
+        # у треї виглядав обрізаним)
+        _tray_name = "tray-ledger-plus.png" if is_plus else "tray-ledger.png"
+        icon_path = APP_DIR / "assets" / _tray_name
         if not icon_path.exists():
-            icon_path = pathlib.Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / "ledger-192.png"
+            icon_path = pathlib.Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / _tray_name
+        if not icon_path.exists():
+            icon_path = APP_DIR / "assets" / ("ledger-192.png" if not is_plus else "ledger-plus-192.png")
         image = Image.open(icon_path)
 
         def show_window(icon=None, item=None):
