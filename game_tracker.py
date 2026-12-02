@@ -8610,6 +8610,15 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                             price = float(body.get("price") or 0)
                         except (TypeError, ValueError):
                             price = 0.0
+                    if price <= 0:
+                        # серверний fallback: дістаємо суму з тексту листа
+                        try:
+                            _fld = _parse_order_fields(item.get("body") or "")
+                            if _fld.get("price") and _fld["price"] > 0:
+                                price = round(float(_fld["price"]), 2)
+                                print(f"  💰 amount from email body: ${price}", flush=True)
+                        except Exception:
+                            pass
                     if price <= 0 and (item.get("platform") or "") == "ZeusX" \
                             and item.get("orderId"):
                         # у листі ZeusX суми немає — беремо з API по коду офера
