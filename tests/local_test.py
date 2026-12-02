@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Ізольований локальний тест трекера: піднімає копію на 127.0.0.1:8799 і смикає всі API."""
+import datetime
 import json
 import os
 import shutil
@@ -19,6 +20,8 @@ PORT = 8799
 HOST = "127.0.0.1"
 URL = f"http://{HOST}:{PORT}"
 TOKEN = "testtoken123"
+# звіт місячний -> дати тестових записів мають бути в поточному місяці
+TODAY = datetime.date.today().strftime("%Y-%m-%d")
 results = []
 
 
@@ -180,7 +183,7 @@ def main():
         print("\n── P&L ──")
         st, d, _ = jreq("/api/pl")
         check("GET /api/pl порожній", st == 200 and isinstance(d, dict) and d.get("purchases") == [])
-        rec = {"id": 1, "date": "2026-11-20", "title": "Test sale", "src": "funpay",
+        rec = {"id": 1, "date": TODAY, "title": "Test sale", "src": "funpay",
                "srcName": "FunPay", "buy": 1.0, "sell": 10.0, "qty": 1, "platform": "funpay"}
         st, d, _ = jreq("/api/pl/save", "POST", {"purchases": [rec]})
         check("POST /api/pl/save", st == 200 and d.get("ok") is not False)
@@ -192,7 +195,7 @@ def main():
         check("дані на місці після поганого POST", isinstance(d, dict) and len(d.get("purchases") or []) == 1)
 
         print("\n── ELDORADO ──")
-        ed = {"id": 1, "date": "2026-11-20", "title": "ED test", "price": 20.0,
+        ed = {"id": 1, "date": TODAY, "title": "ED test", "price": 20.0,
               "profit": 8.0, "src": "eldorado"}
         st, d, _ = jreq("/api/eldorado/save", "POST", {"sales": [ed]})
         check("POST /api/eldorado/save", st == 200)
@@ -508,6 +511,8 @@ def main():
         print("\n── Бекапи / експорт ──")
         st, d, _ = jreq("/api/backup/list")
         check("GET /api/backup/list", st == 200)
+        # експорт за замовчуванням шифрується (.zip.enc) -> для перевірки zip вимикаємо
+        jreq("/api/backup/encrypt", "POST", {"enabled": False})
         st, raw, hd = req("/api/backup/export")
         ok_zip = st == 200 and raw[:2] == b"PK"
         check("GET /api/export = zip", ok_zip, st)
