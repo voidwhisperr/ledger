@@ -2731,6 +2731,9 @@ I18N.en['set.appPass'] = 'APP PASSWORD';
 // Taobao v2: додаткові рядки
 const _tbX = {"uk":{"selAll":"Обрати всі","selNone":"Скинути","selNoneHint":"Нічого не обрано — увімкніть гру або «Обрати всі»","more":"ще","min":"хв","online":"онлайн","offline":"офлайн","kpiLots":"Лотів","kpiGames":"Ігор","kpiRate":"Курс ¥/$","kpiUpd":"Оновлено","kpiAgent":"Агент","kpiCart":"Кошик","needGame":"Виберіть хоча б одну гру","gameName":"Назва гри","gameQuery":"Запит Taobao (китайською)","allGames":"Усі ігри","cats":"категорій"},"en":{"selAll":"Select all","selNone":"Clear","selNoneHint":"Nothing selected — enable a game or press 'Select all'","more":"more","min":"min","online":"online","offline":"offline","kpiLots":"Lots","kpiGames":"Games","kpiRate":"Rate ¥/$","kpiUpd":"Updated","kpiAgent":"Agent","kpiCart":"Cart","needGame":"Select at least one game","gameName":"Game name","gameQuery":"Taobao query (Chinese)","allGames":"All games","cats":"categories"},"ru":{"selAll":"Выбрать все","selNone":"Сбросить","selNoneHint":"Ничего не выбрано — включите игру или «Выбрать все»","more":"ещё","min":"мин","online":"онлайн","offline":"офлайн","kpiLots":"Лотов","kpiGames":"Игр","kpiRate":"Курс ¥/$","kpiUpd":"Обновлено","kpiAgent":"Агент","kpiCart":"Корзина","needGame":"Выберите хотя бы одну игру","gameName":"Название игры","gameQuery":"Запрос Taobao (по-китайски)","allGames":"Все игры","cats":"категорий"}};
 Object.keys(_tbX).forEach(function(l){ Object.keys(_tbX[l]).forEach(function(k){ I18N[l]['tb.'+k] = _tbX[l][k]; }); });
+I18N.uk['mail.costZeroHint'] = '0 — якщо це ваш власний акаунт (без закупівлі)';
+I18N.en['mail.costZeroHint'] = '0 — if this is your own account (no purchase)';
+I18N.ru['mail.costZeroHint'] = '0 — если это ваш собственный аккаунт (без закупки)';
 I18N.uk['tb.gamesTitle']='Що скачувати';
 I18N.uk['tb.showAll']='Показати всі';
 I18N.en['tb.showAll']='Show all';
@@ -8208,12 +8211,25 @@ async function finishMailDraft(){
     body:JSON.stringify({id,action:'remove'})}); }catch(e){}
   try{ loadMailQueue(); }catch(e){}
 }
+function _mailAmountOf(item){
+  const src = String((item && (item.subject || '')) + ' ' + (item && (item.body || '')) || '');
+  const m = src.match(/(?:US)?\$\s*(\d[\d,]*(?:\.\d{1,2})?)/i)
+         || src.match(/(\d[\d,]*(?:\.\d{1,2})?)\s*(?:USD|\$)/i)
+         || src.match(/(?:amount|total|sum|сума)\s*[:\-]?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
+  if(!m) return 0;
+  const v = parseFloat(String(m[1]).replace(/,/g,'')) || 0;
+  return (v > 0 && v < 1e6) ? v : 0;
+}
 async function mailAct(id, action){
   try{
     let buy = 0, match = null, amount = null, game = '';
     if(action==='add_pl' || action==='add_ed'){
       const item = (mailItems || []).find(x => x.id === id) || {};
-      if(item.price == null || Number(item.price) <= 0){
+      let _detected = Number(item.price || 0);
+      if(!(_detected > 0)) _detected = _mailAmountOf(item);
+      if(_detected > 0){
+        amount = _detected;                       // сума вже є в листі — не питаємо
+      } else {
         const pv = prompt(t('mail.amountPrompt'), '');
         if(pv === null) return;
         amount = Math.max(0, parseFloat(String(pv).replace(',', '.')) || 0);
@@ -8232,9 +8248,9 @@ async function mailAct(id, action){
         if(gv === null) return;
         game = gv.trim();
       }
-      const msg = match
+      const msg = (match
         ? t('mail.inStock').replace('%s', match.title).replace('%s', Number(match.cost).toFixed(2))
-        : t('mail.costPrompt');
+        : t('mail.costPrompt')) + '\n' + t('mail.costZeroHint');
       const v = prompt(msg, match ? String(match.cost) : '0');
       if(v === null) return;
       buy = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0);
