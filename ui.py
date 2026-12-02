@@ -8072,12 +8072,12 @@ function renderMailQueue(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${status}
-          ${canEd?`<button class="btn gr" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"add_ed"])}>➕ ELDORADO</button>`:''}
-          ${canPl?`<button class="btn" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"add_pl"])}>➕ P&amp;L</button>`:''}
-          ${isOrder?`<button class="btn" ${actAttr("openReplyGenerator",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,'')])}>💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
-          ${isOrder?`<button class="btn" ${actAttr("mailDraft",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,'')])}>📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
-          ${m.status==='new'?`<button class="btn" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"ignore"])}>✕</button>`:''}
-          <button class="btn rd" ${actAttr("mailAct",[String(m.id).replace(/[^A-Za-z0-9_.:-]/g,''),"remove"])}>🗑</button>
+          ${canEd?`<button class="btn gr" ${actAttr("mailAct",[String(m.id),"add_ed"])}>➕ ELDORADO</button>`:''}
+          ${canPl?`<button class="btn" ${actAttr("mailAct",[String(m.id),"add_pl"])}>➕ P&amp;L</button>`:''}
+          ${isOrder?`<button class="btn" ${actAttr("openReplyGenerator",[String(m.id)])}>💬 ${LANG==='ru'?'Ответ':LANG==='en'?'Reply':'Відповідь'}</button>`:''}
+          ${isOrder?`<button class="btn" ${actAttr("mailDraft",[String(m.id)])}>📝 ${LANG==='ru'?'Черновик':LANG==='en'?'Draft':'Чернетка'}</button>`:''}
+          ${m.status==='new'?`<button class="btn" ${actAttr("mailAct",[String(m.id),"ignore"])}>✕</button>`:''}
+          <button class="btn rd" ${actAttr("mailAct",[String(m.id),"remove"])}>🗑</button>
         </div>
       </div>
     </div>`;
