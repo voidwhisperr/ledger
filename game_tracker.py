@@ -6153,7 +6153,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception as e:
             _log_error("GET " + self.path, e)
             try:
-                self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, code=500)
+                _log_error("POST " + self.path, e)
+                self._json({"ok": False, "error": "internal error"}, code=500)
             except Exception:
                 pass
 
@@ -6965,7 +6966,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         except Exception as e:
             _log_error("POST " + self.path, e)
             try:
-                self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, code=500)
+                _log_error("POST " + self.path, e)
+                self._json({"ok": False, "error": "internal error"}, code=500)
             except Exception:
                 pass
 
@@ -7063,7 +7065,10 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
 
     def _route_post(self):
         global AUTH_PASS, AUTH_HASH
-        if self.path.split("?")[0] in ("/api/auth/recovery/request", "/api/auth/recovery/confirm"):
+        # маршрути в POST порівнюються з чистим шляхом: ?query більше не дає 404
+        if "?" in self.path:
+            self.path = self.path.split("?", 1)[0]
+        if self.path in ("/api/auth/recovery/request", "/api/auth/recovery/confirm"):
             self._recovery_handler(); return
         # вхід/вихід — публічні (без пароля й без CSRF-токена)
         if self.path in ("/api/login", "/api/logout"):
@@ -7168,7 +7173,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
-                self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, code=500)
+                _log_error("POST " + self.path, e)
+                self._json({"ok": False, "error": "internal error"}, code=500)
             return
         try:
             body = json.loads(raw_body) if raw_body else {}
