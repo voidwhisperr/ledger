@@ -321,7 +321,7 @@ class HttpMixin:
             age = time.time() - int(ts)
         except Exception:
             return False
-        if age < 0 or age > 365 * 86400:
+        if age < 0 or age > 90 * 86400:
             return False
         want = hmac.new(_G()._csrf_key(), ("v1|" + _G()._device_version() + "|" + ts).encode("utf-8"), "sha256").hexdigest()[:24]
         return hmac.compare_digest(sig, want)
@@ -666,7 +666,19 @@ class HttpMixin:
             code = "%08d" % _secrets.randbelow(100000000)
             exp = int(now + 600)
             sig = hmac.new(_G()._csrf_key(), ("recovery|" + email + "|" + code + "|" + str(exp)).encode("utf-8"), "sha256").hexdigest()
-            _G()._save_secrets({"recovery_code_hash": sig, "recovery_exp": exp, "recovery_tries": 0})
+            prev_hash = str(sec.get("recovery_code_hash") or "")
+            try:
+                prev_exp = int(sec.get("recovery_exp") or 0)
+            except (TypeError, ValueError):
+                prev_exp = 0
+            # Park a still-valid code in the previous slot: an unauthenticated
+            # /request must not invalidate the code the owner already received.
+            keep_prev = bool(prev_hash) and prev_exp > int(now)
+            _G()._save_secrets({
+                "recovery_code_hash": sig, "recovery_exp": exp,
+                "recovery_code_prev_hash": prev_hash if keep_prev else "",
+                "recovery_code_prev_exp": prev_exp if keep_prev else 0,
+                "recovery_tries": 0})
             user = str(sec.get("smtp_user") or sec.get("gmail_user") or configured)
             pw = str(sec.get("smtp_pass") or sec.get("gmail_pass") or "")
             try:
@@ -693,9 +705,19 @@ class HttpMixin:
             self._json({"ok": False, "error_code": "too_many_attempts",
                         "error": "Too many recovery attempts"}, code=429)
             return
-        want = hmac.new(_G()._csrf_key(), ("recovery|" + email + "|" + code + "|" + str(exp)).encode("utf-8"), "sha256").hexdigest()
-        code_ok = (exp >= now and
-                   hmac.compare_digest(want, str(sec.get("recovery_code_hash") or "")))
+        code_ok = False
+        for _h, _e in ((str(sec.get("recovery_code_hash") or ""),
+                        int(sec.get("recovery_exp") or 0)),
+                       (str(sec.get("recovery_code_prev_hash") or ""),
+                        int(sec.get("recovery_code_prev_exp") or 0))):
+            if not _h or _e < now:
+                continue
+            want = hmac.new(_G()._csrf_key(),
+                            ("recovery|" + email + "|" + code + "|" + str(_e)).encode("utf-8"),
+                            "sha256").hexdigest()
+            if hmac.compare_digest(want, _h):
+                code_ok = True
+                break
         if not code_ok:
             with _G()._RECOVERY_LOCK:
                 fails = [t for t in _G()._RECOVERY_CONFIRMS.get(ip, []) if now - t < 900]
@@ -716,6 +738,7 @@ class HttpMixin:
         _G()._revoke_sessions({"auth_hash": _new_hash, "auth_pass": "",
                           "totp_secret": "", "totp_enabled": False, "totp_pending": "",
                           "totp_recovery": [], "recovery_code_hash": "", "recovery_exp": 0,
+                          "recovery_code_prev_hash": "", "recovery_code_prev_exp": 0,
                           "recovery_tries": 0})
         setattr(_G(), "AUTH_HASH", _new_hash)
         setattr(_G(), "AUTH_PASS", "")
@@ -738,7 +761,7 @@ class HttpMixin:
         if getattr(self, "_device_cookie", False) and code == 200:
             self._device_cookie = False
             dev_cookie = ("gt_device=" + self._device_token()
-                          + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+                          + "; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax")
             if self._is_https():
                 dev_cookie += "; Secure"
         try:

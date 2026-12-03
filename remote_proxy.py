@@ -517,7 +517,11 @@ def start_proxy(remote, user="", password="", title="Ledger"):
             req = urllib.request.Request(_target, data=body, headers=hdrs, method=self.command)
             try:
                 resp = OPENER.open(req, timeout=30)
-                data = resp.read()
+                data = resp.read(MAX_BODY + 1)
+                if len(data) > MAX_BODY:
+                    self.close_connection = True
+                    self.send_error(502, "upstream response too large")
+                    return
                 self.send_response(resp.status)
                 self._copy(resp.headers)
                 self.send_header("Content-Length", str(len(data)))
