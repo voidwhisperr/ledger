@@ -44,7 +44,13 @@ class HttpMixin:
             peer = self.client_address[0] if self.client_address else ""
         except Exception:
             peer = ""
-        if peer in ("127.0.0.1", "::1") and os.environ.get("GT_TRUST_PROXY", "1") == "1":
+        # Same trust model as _client_ip: only a configured reverse proxy may
+        # assert the scheme, otherwise any local peer could claim https and
+        # influence Secure-cookie and HSTS decisions.
+        trusted = (os.environ.get("GT_TRUSTED_PROXIES")
+                   or "127.0.0.1,::1").strip()
+        trusted_set = {p.strip() for p in trusted.split(",") if p.strip()}
+        if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "1") != "0":
             # send_error() може викликатись до parse_request() — тоді self.headers
             # ще не існує (інакше AttributeError + подвійна відповідь, Bug 2026-12-02).
             hdrs = getattr(self, "headers", None) or {}
@@ -428,15 +434,25 @@ class HttpMixin:
 
 
     def _client_ip(self):
-        """Real client IP behind Caddy (X-Forwarded-For), else socket peer."""
+        """Real client IP behind a trusted reverse proxy, else socket peer.
+
+        Only a peer listed in GT_TRUSTED_PROXIES (default: loopback, where the
+        desktop proxy and Caddy live) may supply X-Forwarded-For. The header is
+        walked right-to-left and the first non-trusted hop wins, so a client
+        cannot forge its address by prepending entries.
+        """
         try:
             peer = self.client_address[0] if self.client_address else "?"
-            if peer in ("127.0.0.1", "::1") and os.environ.get("GT_TRUST_PROXY", "1") == "1":
-                # Caddy appends the real peer; the left-most value is user-controlled.
-                xff = (self.headers.get("X-Forwarded-For") or "").split(",")
-                real = xff[-1].strip() if xff else ""
-                if real:
-                    return real
+            trusted = (os.environ.get("GT_TRUSTED_PROXIES")
+                       or "127.0.0.1,::1").strip()
+            trusted_set = {p.strip() for p in trusted.split(",") if p.strip()}
+            if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "1") != "0":
+                xff = [v.strip() for v in
+                       (self.headers.get("X-Forwarded-For") or "").split(",")
+                       if v.strip()]
+                for value in reversed(xff):
+                    if value not in trusted_set:
+                        return value
             return peer
         except Exception:
             return "?"
@@ -522,15 +538,35 @@ class HttpMixin:
         # вимагаємо заголовок, який Cloudflare додає лише після входу в Access.
         if _G().AUTH_MODE in ("off", "cloudflare"):
             if _G().REQUIRE_ACCESS or _G().AUTH_MODE == "cloudflare":
+                # An unsigned Cf-Access-* email header is not proof of identity:
+                # anything that can reach the origin can forge it. Cloudflare
+                # Access must also inject a per-deployment origin secret.
                 email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
                 if not email:
                     self._send(403, "text/plain",
                                b"403 Forbidden - only via Cloudflare Access")
                     return False
-            email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
-            if email and email not in _G()._access_seen:
-                _G()._access_seen.add(email)
-                print(f"  🌐 Cloudflare Access: login {email}", flush=True)
+                secret = (os.environ.get("GT_ORIGIN_SECRET") or "").strip()
+                if not secret:
+                    self._send(403, "text/plain",
+                               b"403 Forbidden - GT_ORIGIN_SECRET is not configured; "
+                               b"refusing to trust the email header alone")
+                    return False
+                got = (self.headers.get("X-Origin-Secret") or "").strip()
+                if not got or not hmac.compare_digest(got.encode("utf-8"),
+                                                      secret.encode("utf-8")):
+                    self._send(403, "text/plain", b"403 Forbidden - bad origin secret")
+                    return False
+                allow = (os.environ.get("GT_ACCESS_EMAILS") or "").strip()
+                if allow:
+                    allowed = {e.strip().lower() for e in allow.split(",") if e.strip()}
+                    if email.lower() not in allowed:
+                        self._send(403, "text/plain",
+                                   b"403 Forbidden - email not allowed")
+                        return False
+                if email not in _G()._access_seen:
+                    _G()._access_seen.add(email)
+                    print(f"  🌐 Cloudflare Access: login {email}", flush=True)
             return True
         if self._rate_limited():
             ip = self._client_ip()
@@ -554,6 +590,7 @@ class HttpMixin:
             try:
                 import base64 as _b64
                 _u = _b64.b64decode(auth_hdr[6:] or "").decode("utf-8", "replace").split(":")[0]
+                _u = "".join(c for c in _u if c.isprintable())[:32]
                 print(f"  🔐 failed login: user «{_u[:32]}» · IP {self.client_address[0]}",
                       flush=True)
             except Exception:
@@ -564,9 +601,18 @@ class HttpMixin:
 
 
     def _desktop_host_ok(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        allowed_env = (os.environ.get("GT_ALLOWED_HOSTS") or "").strip()
+        if allowed_env:
+            allowed = {h.strip().lower() for h in allowed_env.split(",") if h.strip()}
+            allowed |= {"127.0.0.1:%d" % _G().PORT, "localhost:%d" % _G().PORT,
+                        "[::1]:%d" % _G().PORT}
+            if not host or host not in allowed:
+                self._send(403, "text/plain", b"403 forbidden host")
+                return False
+            return True
         if os.environ.get("GT_DESKTOP") != "1":
             return True
-        host = (self.headers.get("Host") or "").strip().lower()
         ok = {"127.0.0.1:%d" % _G().PORT, "localhost:%d" % _G().PORT, "[::1]:%d" % _G().PORT}
         if host not in ok:
             self._send(403, "text/plain", b"403 forbidden host")
