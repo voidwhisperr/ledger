@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.66.68 — app.js (6 500 рядків) розбито на 10 модулів за секціями
+- `assets/web/app-10-core.js` (стан, теми, хелпери), `app-20-lang.js` (мова),
+  `app-30-views.js` (огляд, канали, P&L), `app-40-settings.js`, `app-50-mail.js`
+  (Gmail→Telegram), `app-60-stats.js`, `app-70-supply.js` (закупівля),
+  `app-80-prices.js` (порівняння/історія цін), `app-90-platforms.js` (ZeusX/FunPay),
+  `app-95-calc.js` (калькулятор).
+- Кожен файл парситься окремо (`node --check`), а конкатенація **побайтово** збігається
+  зі старим `app.js` — поведінка гарантовано ідентична.
+- `index.html` підключає їх у порядку: dispatcher → app-10…app-95 → i18n → registry.
+- Прибрано одноразовий `scripts/extract_ui.py` (поділ уже в репозиторії).
+
 ## v1.66.67 — ui.py розділено: шаблон, стилі та JS в assets/web
 - Розмітку винесено у `assets/web/index.html`, стилі — `assets/web/app.css`, JS —
   `assets/web/{dispatcher,app,i18n,registry}.js`. `ui.py`: **10 266 → 49 рядків**;

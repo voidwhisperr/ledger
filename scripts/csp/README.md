@@ -4,7 +4,7 @@
 Деталі — `docs/CSP-REFACTOR-PLAN.md`.
 
 **Розкладка після 2026-12-03:** розмітка — `assets/web/index.html`, стилі —
-`assets/web/app.css`, JS — `assets/web/{dispatcher,app,i18n,registry}.js`.
+`assets/web/app.css`, JS — `assets/web/{dispatcher,app-*,i18n,registry}.js` (10 модулів `app-*`, порізані за секціями).
 `ui.py` лишився тонким рендерером (49 рядків) і лише підставляє плейсхолдери.
 `csplib.load()` читає шаблон + усі JS-модулі й працює з ними як з одним текстом.
 
