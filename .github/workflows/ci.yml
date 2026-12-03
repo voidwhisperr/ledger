@@ -22,7 +22,13 @@ jobs:
       - name: Dependency audit (pip-audit)
         run: |
           pip-audit -r requirements.txt
-          pip-audit -r scripts/build-requirements.txt
+          # build-requirements.txt pins the Windows desktop build (pywin32,
+          # pystray, winotify, pythonnet, clr_loader). pip cannot install those
+          # on the Linux runner, so the audit would abort before checking
+          # anything. Audit everything else.
+          grep -vE '^(pywin32|pywin32-ctypes|pystray|winotify|pythonnet|clr_loader)==' \
+            scripts/build-requirements.txt > /tmp/build-requirements-linux.txt
+          pip-audit -r /tmp/build-requirements-linux.txt
       - name: CSP lint (no inline handlers, strict script-src)
         run: python scripts/csp/lint_csp.py
       - name: i18n duplicates
