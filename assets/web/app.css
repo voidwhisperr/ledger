@@ -280,6 +280,24 @@ input,select,textarea{
 }
 input:focus,select:focus,textarea:focus{border-color:var(--a1);box-shadow:0 0 0 3px color-mix(in srgb, var(--a1) 25%, transparent)}
 input[type=checkbox]{min-height:auto;width:18px;height:18px;accent-color:var(--a1);cursor:pointer}
+/* Native date/time inputs draw the picker icon inside the content box, so the
+   shared 12px side padding left the last digit under the icon. Trim the right
+   padding and reserve room for the longest locale value (dd.mm.yyyy). */
+input[type=date],input[type=month],input[type=time],input[type=datetime-local]{
+  padding-right:var(--sp-1)!important;min-width:8.6em;color-scheme:dark;
+  font-variant-numeric:tabular-nums;
+}
+input[type=date]::-webkit-calendar-picker-indicator,
+input[type=month]::-webkit-calendar-picker-indicator,
+input[type=time]::-webkit-calendar-picker-indicator{
+  margin:0 0 0 var(--sp-1);padding:0;opacity:.85;cursor:pointer;
+}
+input[type=date]:hover::-webkit-calendar-picker-indicator,
+input[type=month]:hover::-webkit-calendar-picker-indicator{opacity:1}
+/* Narrow numeric steppers (stats limits, backup retention) were losing their
+   digits: 12px side padding left a 6px content box in a 56px field. */
+input[type=number]{padding-left:var(--sp-2);padding-right:var(--sp-0);
+  color-scheme:dark;min-width:4.6em;font-variant-numeric:tabular-nums}
 label{font-size:.92rem}
 ::placeholder{color:var(--mu);opacity:.9}
 
