@@ -41,7 +41,9 @@ def _load_sup_cache():
         if os.path.exists(_G().SUP_CACHE_FILE):
             d = json.loads(open(_G().SUP_CACHE_FILE, encoding="utf-8").read())
             if isinstance(d, list) and d:
-                _G()._supplier_cache = d
+                # Mutate in place: other modules receive this list through
+                # bind(), so rebinding would leave them with the stale empty one.
+                _G()._supplier_cache[:] = d
                 print(f"  📦 Product cache: {len(_G()._supplier_cache)}", flush=True)
     except Exception as e:
         print(f"  ⚠ Product cache read failed: {e}")
@@ -161,7 +163,9 @@ def _merge_supplier_cache(fresh, ok_keys):
                 continue                      # давно не бачили — не маркуємо
             merged.append({**p, "gone": True, "gone_at": now, "available": False,
                            "was_price": p.get("price"), "last_seen": last_seen or now})
-    _G()._supplier_cache = merged
+    # In-place, so every module that bound this list (ledger_reports._lots_csv)
+    # sees the merged products instead of the stale empty list.
+    _G()._supplier_cache[:] = merged
     if restocked:
         _G()._notify_restock(restocked)
     try:
