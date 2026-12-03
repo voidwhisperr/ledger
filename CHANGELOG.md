@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.66.70 — game_tracker: модуль розбору листів
+- `ledger_mailparse.py`: `html_to_text()`, `mail_body()`, `classify_mail()`,
+  `parse_order_fields()` — витягнуто з `game_tracker.py`; функції чисті (без глобалів
+  сервера), тому тестуються окремо.
+- `game_tracker.py`: 10 512 → 9 450 рядків; старі імена (`_mail_body`,
+  `_classify_mail`, `_parse_order_fields`, `_html_to_text`) — аліаси імпорту,
+  виклики не змінювались.
+- `tests/test_mailparse.py`: 11 перевірок (українські/англійські листи, статуси,
+  HTML→текст, поля замовлення).
+- `ledger_mailparse.py` додано в provisioning-копіювання та CI.
+
 ## v1.66.69 — game_tracker: перший модуль (курси валют)
 - Курси й конвертація винесені в `ledger_fx.py`: `get_rate()` (USD→UAH, НБУ),
   `usd_per_unit()` (`€`/`₽`→USD, er-api/frankfurter), `fx_rates()`, `currency_rate_loop()`,
