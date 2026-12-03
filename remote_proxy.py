@@ -317,6 +317,9 @@ def start_proxy(remote, user="", password="", title="Ledger"):
     remote = str(remote or "").rstrip("/")
     if not remote:
         raise ConfigError("remote server URL is empty")
+    # Defence in depth: never build an upstream credential for a URL that has
+    # not passed the same validation callers apply before calling start_proxy.
+    remote = normalize_server_url(remote)
     upstream_origin = _origin_of(remote)
     token = _secrets.token_urlsafe(24)
     auth = ""
@@ -471,6 +474,14 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                 lk = k.lower()
                 if lk in ("host", "connection", "proxy-connection", "accept-encoding", "authorization", "transfer-encoding"):
                     continue
+                # Never forward identity or address headers the client controls:
+                # the upstream authenticates on Cf-Access-* and rate-limits on
+                # X-Forwarded-For, so a local caller could otherwise impersonate
+                # a Cloudflare Access user or its own address.
+                if (lk.startswith("x-forwarded-") or lk == "forwarded"
+                        or lk.startswith("cf-access-") or lk.startswith("cf-connecting-")
+                        or lk in ("x-real-ip", "x-gt-token")):
+                    continue
                 if lk == "cookie":
                     v = _without_reserved_cookies(v)
                     if not v:
@@ -487,6 +498,16 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                         continue
                 hdrs[k] = v
             hdrs["Accept-Encoding"] = "identity"
+            # Attribute the request to the real client: the upstream trusts
+            # X-Forwarded-For only from this loopback proxy, and stripping the
+            # client-supplied value above would otherwise collapse every caller
+            # into one rate-limit bucket.
+            try:
+                _peer = self.client_address[0] if self.client_address else ""
+            except Exception:
+                _peer = ""
+            if _peer:
+                hdrs["X-Forwarded-For"] = _peer
             if auth:
                 hdrs["Authorization"] = auth
             _target = remote + self.path
