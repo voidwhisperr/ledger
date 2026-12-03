@@ -202,7 +202,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.75"
+APP_VERSION = "1.66.76"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -2230,7 +2230,9 @@ def do_backup():
             print(f"  💾 Backup: {', '.join(made)}", flush=True)
     except Exception as e:
         print(f"  ⚠ Backup: {e}", flush=True)
-    _archive_backup()
+    # незашифрований tar поруч із .enc зводив нанівець сенс шифрування
+    if not _encrypt:
+        _archive_backup()
     cloud = _copy_cloud(made)
     if cloud.get("copied"):
         print(f"  ☁ Cloud: {len(cloud['copied'])} file(s) → {cloud['dir']}", flush=True)
@@ -2325,7 +2327,7 @@ def _probe_direct():
             req = urllib.request.Request(
                 src["base"] + "/products.json?limit=1&page=1",
                 headers={"User-Agent": UA, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with _safe_opener.open(req, timeout=20) as r:
                 if r.status == 200:
                     _scraper_state["blocked"] = {}
                     _scraper_save()

@@ -698,18 +698,17 @@ def _month_report(month=""):
     ed_buy = round(sum(num(r.get("buy")) for r in ed), 2)
     ed_profit = round(sum(num(r.get("profit")) for r in ed), 2)
 
-    purchases = round(sum(num(r.get("cost")) for r in inv), 2)
-    sold_inv = [r for r in (_read_json(INVENTORY_FILE, []) or [])
-                if r.get("status") == "sold"]
-    inv_value = round(sum(num(r.get("cost")) for r in
-                         (_read_json(INVENTORY_FILE, []) or [])
-                         if r.get("status") == "in_stock"), 2)
+    inv_rows = _read_json(INVENTORY_FILE, []) or []   # один read замість трьох
+    purchases = round(sum(num(r.get("cost")) for r in inv_rows), 2)
+    sold_inv = [r for r in inv_rows if r.get("status") == "sold"]
+    inv_value = round(sum(num(r.get("cost")) for r in inv_rows
+                          if r.get("status") == "in_stock"), 2)
 
     revenue = round(pl_sell + ed_rev, 2)
     fees = round(pl_fee + ed_fee, 2)
     cogs = round(pl_buy + ed_buy, 2)
     profit = round(pl_profit + ed_profit, 2)
-    cash = round(revenue - fees - purchases, 2)
+    cash = round(revenue - fees - purchases - pl_expenses, 2)
 
     items = []
     for r in pl:

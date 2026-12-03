@@ -194,7 +194,7 @@ def _restore_client(cid):
     rec = next((c for c in _clients_load() if c.get("id") == cid), None)
     if not rec:
         raise ValueError("client not found")
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
+    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", cid, "data")
     if rec.get("service"):
         _run(["systemctl", "stop", "gametracker-%s" % cid])
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -214,7 +214,7 @@ def _backup_client(cid, keep=7):
     cid = str(cid or "").strip()
     if not _valid_client_id(cid):
         raise ValueError("invalid client id")
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
+    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", cid, "data")
     if not os.path.isdir(data):
         raise ValueError("client data dir not found")
     dest = os.path.join(_backup_root(), cid)
@@ -277,7 +277,7 @@ def _client_health(url):
 def _client_disk(cid):
     if not _valid_client_id(str(cid or "")):
         return "—"
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
+    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", cid, "data")
     rc, out, err = _run(["du", "-sh", data], timeout=20)
     parts = out.split() if rc == 0 else []
     return parts[0] if parts else "—"
@@ -310,7 +310,8 @@ def _clients_save(d):
 
 
 def _backup_root():
-    return os.environ.get("GT_BACKUP_ROOT") or "/root/backups"
+    return os.environ.get("GT_BACKUP_ROOT") or os.path.join(
+        os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", "_backups")
 
 
 def _caddyfile():

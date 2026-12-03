@@ -476,7 +476,9 @@ function tbRenderGames(games){
     el.addEventListener('click', function(ev){ ev.preventDefault(); tbGame=el.getAttribute('data-tbfilter'); const sel=g('tbGame'); if(sel) sel.value=tbGame; renderTaobao(); });
   });
   box.querySelectorAll('[data-tbrm2]').forEach(function(el){
-    el.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); tbRemoveGame(el.getAttribute('data-tbrm2')); });
+    el.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation();
+      if(!confirm(LANG==='ru'?'Удалить игру из списка сканирования?':LANG==='en'?'Remove this game from the scan list?':'Видалити гру зі списку сканування?')) return;
+      tbRemoveGame(el.getAttribute('data-tbrm2')); });
   });
   const active = tbGamesAll.filter(function(x){ return none ? false : (!tbSel.length || tbSel.indexOf(x.name)>=0); });
   const cnt = g('tbGamesCount');
@@ -496,7 +498,7 @@ function tbRenderChips(){
 function tbRenderKpis(d){
   const box = g('tbKpis'); if(!box) return;
   const cart = (d && d.cart) || {};
-  const rate = d && d.rate ? '¥'+Number(d.rate).toFixed(4) : '—';
+  const rate = d && d.usd_cny ? '¥'+Number(d.usd_cny).toFixed(4) : '—';
   const up = d && d.ts ? Math.max(0, Math.round((Date.now()/1000 - d.ts)/60))+' '+t('tb.min') : '—';
   const online = d && d.agent_online
     ? '<b style="color:var(--gr)">'+t('tb.online')+'</b>'
@@ -1033,7 +1035,7 @@ async function loadAnalytics(){
     if(g('stDealX') && st.deal_x != null) g('stDealX').value = st.deal_x;
     if(g('targetPrices')) g('targetPrices').value = (d.price_targets || []).map(x => x.q + ' | ' + x.max).join('\n');
     ['g2g','gameflip','pa','zeusx','funpay','eldorado','other'].forEach(k=>{
-      const el=g('pd_'+k); if(el) el.value=(d.payout_days&&d.payout_days[k]!=null)?d.payout_days[k]:3;
+      const el=g('pd_'+k); if(el) el.value=(st.payout_days&&st.payout_days[k]!=null)?st.payout_days[k]:3;
     });
     if(g('targetPrices')){
       g('targetPrices').value = (st.price_targets || []).map(x => x.q + ' | ' + x.max).join('\n');

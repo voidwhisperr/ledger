@@ -371,7 +371,7 @@ class HttpMixin:
         p = self.path.split("?")[0]
         # Collector agent authenticates with X-GT-TOKEN only (no browser session).
         if ((p.startswith("/api/taobao")
-             or p in ("/api/secrets/request", "/api/secrets/status"))
+             or p in ("/api/secrets/request", "/api/secrets/status", "/api/secrets/save"))
                 and "X-GT-TOKEN" in self.headers and self._collector_ok()):
             return True
         if (p in ("/join", "/pricing", "/api/license/register", "/api/license/release",
@@ -427,6 +427,7 @@ class HttpMixin:
         if _G()._totp_enabled():
             code = str((body or {}).get(otp_key) or (body or {}).get("otp") or "")
             if not _G()._totp_verify(code):
+                self._note_auth_fail()
                 return False
         return True
 
@@ -548,7 +549,8 @@ class HttpMixin:
                                                 "/api/license/admin/list", "/api/license/admin/revoke")):
             return True      # публічні статичні файли
         if (self.path.startswith("/api/taobao")
-                or self.path.split("?")[0] in ("/api/secrets/request", "/api/secrets/status")) and self._collector_ok():
+                or self.path.split("?")[0] in ("/api/secrets/request", "/api/secrets/status",
+                                                 "/api/secrets/save")) and self._collector_ok():
             return True
         if _G().AUTH_MODE != "off" and self._device_ok():
             return True          # вже входили з цього пристрою

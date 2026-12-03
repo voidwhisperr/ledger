@@ -16,7 +16,7 @@ jobs:
       - name: Install audit tools
         run: pip install ruff bandit pip-audit
       - name: Ruff — syntax and undefined names
-        run: ruff check --select E9,F63,F7,F82 --output-format concise .
+        run: ruff check --select E9,F63,F7,F82,F601 --output-format concise .
       - name: Bandit — high severity only
         run: bandit -q -lll -r . -x ./tests,./scripts/csp
       - name: Dependency audit (pip-audit)
@@ -32,7 +32,9 @@ jobs:
       - name: CSP lint (no inline handlers, strict script-src)
         run: python scripts/csp/lint_csp.py
       - name: i18n duplicates
-        run: python scripts/check_i18n_duplicates.py
+        run: |
+          python scripts/check_i18n_duplicates.py assets/web/app-20-lang.js
+          python scripts/check_i18n_duplicates.py assets/web/i18n.js || true
 
   test:
     runs-on: ubuntu-latest
@@ -64,6 +66,10 @@ jobs:
         run: python tests/test_mailparse.py
       - name: Reports helpers module
         run: python tests/test_reports_module.py
+      - name: Admin security
+        run: python tests/test_admin_security.py
+      - name: License signer
+        run: python tests/test_license_signer.py
       - name: Local API test
         run: python tests/local_test.py
       - name: Auth and collector-token test

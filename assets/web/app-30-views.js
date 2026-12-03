@@ -156,6 +156,10 @@ function mnavGo(id){
   if(!tab) return;
   sw(id,tab);
   if(id==='mail'){ clearOrderAlert(); try{ loadMailQueue(); }catch(e){} }
+  if(id==='channels'){ try{ loadPlatforms(); }catch(e){} }
+  if(id==='supply'||id==='buy'){ try{ loadSupply(); loadBuyList(); }catch(e){} }
+  if(id==='plus'){ try{ loadPlus(); }catch(e){} }
+  if(id==='setup'){ try{ loadSettings(); loadBackupList(); }catch(e){} }
   if(id==='stats'){ try{ loadSupplierROI(); loadCashflow(); loadReport(); loadAnalytics(); }catch(e){} }
   if(id==='taobao'){ try{ loadAgentCfg(); }catch(e){} }
   if(id==='inventory'){ try{ loadInventory(); }catch(e){} }
@@ -564,7 +568,7 @@ async function restoreBackup(name){
 }
 
 async function exportEncrypted(){
-  const pw = prompt('Пароль для зашифрованого бекапу (мін. 4 символи)');
+  const pw = prompt('Пароль для зашифрованого бекапу (мін. 8 символів)');
   if(!pw) return;
   if(pw.length < 4){ toast('⚠ Пароль закороткий', false); return; }
   try{

@@ -105,14 +105,8 @@ def check_gmail(dry=False):
         return {"ok": False, "found": 0, "sent": 0,
                 "error_code": "gmail_not_configured",
                 "error": "Gmail is not configured (Settings → Gmail)"}
-    tg = _G()._tg_cfg()
-    can_notify = bool(tg.get("enabled") and tg.get("token") and tg.get("chat_id")
-                      and tg.get("notify_mail", True))
-    if not can_notify and not dry:
-        return {"ok": False, "skipped": True, "found": 0, "sent": 0,
-                "error_code": "gmail_notifications_disabled",
-                "error": "Mail notifications are disabled: enable Telegram "
-                         "and the Mail checkbox in Settings"}
+    # вкладка «Замовлення з пошти» має працювати й без Telegram: листи
+    # потрапляють у mail queue, а сповіщення просто не надсилаються
     if not _G()._gmail_lock.acquire(blocking=False):
         return {"ok": False, "found": 0, "sent": 0, "error_code": "check_in_progress",
                 "error": "A check is already running"}
@@ -128,8 +122,19 @@ def check_gmail(dry=False):
                 since_ts = now - 3 * 86400
             # запас 1 година, але не глибше 3 діб; last_check міг відстати після простою
             since_ts = max(min(since_ts - 3600, now), now - 3 * 86400)
-            since = time.strftime("%d-%b-%Y", time.gmtime(since_ts))
-            seen = set(str(x) for x in (_G()._gmail_state.get("seen") or []))
+            # RFC 3501 вимагає англійські місяці; %b залежить від локалі ОС
+            _MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+            _t = time.gmtime(since_ts)
+            since = "%02d-%s-%04d" % (_t.tm_mday, _MON[_t.tm_mon - 1], _t.tm_year)
+            seen_list = [str(x) for x in (_G()._gmail_state.get("seen") or [])]
+            seen = set(seen_list)
+
+            def _mark(*keys):
+                for _k in keys:
+                    if _k and _k not in seen:
+                        seen.add(_k)
+                        seen_list.append(_k)
             folders = _G()._gmail_folders(mail)
 
             for folder in folders:
@@ -162,19 +167,19 @@ def check_gmail(dry=False):
                     body = _G()._mail_body(msg)
                     mid = _G()._mail_key(msg, subject, sender_hdr, body)
                     if mid in seen:
-                        seen.add(key)      # той самий лист в іншій папці
+                        _mark(key)         # той самий лист в іншій папці
                         skipped += 1
                         continue
                     found += 1
                     kind, platform = _G()._classify_mail(sender_hdr, subject, body)
                     if kind in ("other", "status"):
-                        seen.update({key, mid})
+                        _mark(key, mid)
                         skipped += 1
                         continue
 
                     text = _G()._mail_notification(kind, platform, subject, body)
                     if dry:
-                        seen.update({key, mid})
+                        _mark(key, mid)
                         continue
                     # у чергу — ЛИШЕ замовлення; повідомлення йдуть тільки в Telegram
                     fld = _G()._parse_order_fields(body)
@@ -185,11 +190,11 @@ def check_gmail(dry=False):
                                     "orderId": fld["orderId"], "price": fld["price"],
                                     "game": fld["game"], "status": "new"})
                     if not _G()._tg_flag("order" if kind == "order" else "message"):
-                        seen.update({key, mid})
+                        _mark(key, mid)
                         continue
                     res = _G()._tg_send(text)
                     if res.get("ok"):
-                        seen.update({key, mid})
+                        _mark(key, mid)
                         sent += 1
                         print(f"  📧 Gmail → TG: [{platform}] {subject[:60]}", flush=True)
                     else:
@@ -197,7 +202,7 @@ def check_gmail(dry=False):
                         skipped += 1
                         print(f"  ⚠ Gmail → TG not sent: {res.get('error')}", flush=True)
 
-            _G()._gmail_state.update({"seen": list(seen), "last_check": int(now),
+            _G()._gmail_state.update({"seen": seen_list[-3000:], "last_check": int(now),
                                  "last_ok": int(now), "last_error": "",
                                  "last_found": found, "last_sent": sent,
                                  "runs": int(_G()._gmail_state.get("runs") or 0) + 1})

@@ -125,7 +125,7 @@ g('lotModal').addEventListener('click', e=>{ if(e.target===g('lotModal')) closeL
     }
     if(!window.isSecureContext){
       const _h=location.hostname;
-      const secure = location.origin + '/';   // ніколи не підміняємо домен користувача
+      const secure = 'https://' + location.host + '/';   // той самий хост, але HTTPS
       const s=g('pwaStatus');
       if(s) s.textContent=LANG==='ru'?'🔒 Нужен HTTPS — открываю защищённую версию…':LANG==='en'?'🔒 HTTPS required — opening the secure version…':'🔒 Потрібен HTTPS — відкриваю захищену версію…';
       if(confirm(LANG==='ru'?'Установка приложения работает только по HTTPS. Открыть защищённую версию?':LANG==='en'?'App installation only works over HTTPS. Open the secure version?':'Встановлення застосунку працює лише через HTTPS. Відкрити захищену версію?')){

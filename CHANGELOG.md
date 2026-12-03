@@ -1,5 +1,39 @@
 # Changelog
 
+## v1.66.76 — HIGH з ревізії Gemini: SSRF, права, бекапи, auth, десктоп, Gmail, CI
+- **SSRF (HIGH-04):** `_probe_direct()` ходить через `_safe_opener` (захист від
+  редиректу на 127.0.0.1/metadata).
+- **Провіжинінг (HIGH-06):** усі шляхи клієнтів уніфіковані на
+  `/var/lib/ledger-clients` (бекап/відновлення/диск більше не дивляться в /root/clients);
+  `_backup_root()` — підкаталог `_backups` від того ж кореня.
+- **Taobao-агент (HIGH-07):** `/api/secrets/save` дозволений із валідним
+  `X-GT-TOKEN` (кнопка «Взяти з браузера» більше не отримує 401).
+- **Auth:** `/api/auth/password` має rate-limit, невдалий пароль/OTP → 401 і
+  зараховується в лічильник; `_step_up_ok()` рахує невдалий TOTP;
+  `/api/auth/toggle` хешує пароль один раз (диск і пам'ять збігаються) і
+  ротує сесії.
+- **Бекапи (HIGH-01):** незашифрований `tar.gz` більше не створюється, коли
+  увімкнене шифрування; повідомлення про мінімум пароля — 8 символів.
+- **Курс:** ручний курс (`currency_manual`) не перетирається авто-оновленням;
+  зміна валюти скидає `rate_currency`.
+- **Звіти:** касовий потік віднімає `expenses`; `INVENTORY_FILE` читається один раз.
+- **Десктоп (HIGH-13):** `nav_js()` клікає `#tab-btn-*` (onclick видалено CSP);
+  `summary()` читає `purchases`; віджет скидає `_WIDGET_SHOWN`; `badge_loop`
+  отримує `api.auth`; `_local_page` перевіряє hostname, а не підрядок.
+- **Мобільний UI (HIGH-14):** `mnavGo()` вантажить канали/закупівлю/plus/setup;
+  `loadAnalytics()` бере `payout_days` із налаштувань; `saveNotify()` зберігає
+  `deadstock` (10 із 10).
+- **Gmail (HIGH-15):** `seen` — впорядкований список (свіжі листи не випадають),
+  IMAP-дата з фіксованими англійськими місяцями, перевірка пошти працює без
+  Telegram (листи йдуть у чергу).
+- **Реліз/CI (HIGH-16):** `SHA256SUMS.txt` генерується після `BUILD-INFO.txt` і після
+  видалення `_build/`; `deploy_vps.ps1` за замовчуванням деплоїть усі `*.py`
+  та `assets/`, бекапить/відкочує весь набір; CI додає `test_admin_security`,
+  `test_license_signer`, `ruff F601` і перевірку дублікатів `i18n.js`.
+- **Дрібне:** дубль ключа `usd_cny` у Taobao API; KPI курсу читає `d.usd_cny`;
+  `#plDateFilter` без `<span>` в `<option>`; підписи калькулятора без хибних %;
+  видалення гри Taobao — з підтвердженням; `pwaInstall()` веде на `https://`-хост.
+
 ## v1.66.75 — P0 з ревізії Gemini: 2FA, logout, cloudflare, vault, статистика, валюти, NaN
 - **2FA (CRIT-01):** прибрано повторний `_totp_verify()` після `_step_up_ok()` у
   `/api/2fa/disable` і `/api/2fa/recovery` (код відхилявся як replay у тому ж вікні).

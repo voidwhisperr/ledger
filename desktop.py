@@ -283,6 +283,7 @@ def main():
                 return
             if _WIDGET_SHOWN.get('on'):
                 WIDGET.hide()
+                _WIDGET_SHOWN['on'] = False     # інакше віджет більше не відкрити
             else:
                 WIDGET.show(); _WIDGET_SHOWN['on'] = True
         except Exception:
@@ -301,7 +302,12 @@ def main():
         ]
     except Exception:
         _menu = []
-    _local_page = ("127.0.0.1" in str(url)) or ("localhost" in str(url))
+    try:
+        from urllib.parse import urlsplit as _urlsplit
+        _host = (_urlsplit(str(url)).hostname or "").lower()
+    except Exception:
+        _host = ""
+    _local_page = _host in ("127.0.0.1", "localhost", "::1")
     window = webview.create_window(title, url, min_size=(980, 620),
                                    background_color="#0d1017", text_select=True,
                                    js_api=(api if _local_page else None),
@@ -379,7 +385,7 @@ def main():
             pystray.MenuItem("Вихід", quit_app)))
         tray.run_detached()
         threading.Thread(target=shell.badge_loop,
-                         args=(api.url, title, window, lambda: tray, None),
+                         args=(api.url, title, window, lambda: tray, api.auth),
                          daemon=True, name="ledger-badge").start()
         shell.register_hotkeys(show_window, lambda: nav("tracker"))
         threading.Thread(target=shell.watch_links, args=(APP_DIR / ".ledger.link", nav), daemon=True, name="ledger-deeplink").start()

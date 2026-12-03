@@ -233,21 +233,12 @@ if ($SourceZip) {
   } finally { Pop-Location }
 }
 
-# ---- SHA256SUMS.txt + BUILD-INFO.txt ----
-# Контрольні суми для ВСІХ артефактів у каталозі релізу (exe, zip, BUILD-INFO,
-# файли в підтеках), а не лише для двох бінарників — інакше більшість файлів
-# релізу неможливо перевірити після завантаження.
+# ---- BUILD-INFO.txt (перед SHA256SUMS) ----
+# _build/ містить проміжні файли PyInstaller: прибираємо його ДО підрахунку
+# контрольних сум, інакше вони потрапляють у релізний маніфест.
+if (-not $KeepBuild) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 $artifacts = @(Get-ChildItem -LiteralPath $OutDir -File -Recurse |
-  Where-Object { $_.Name -ne 'SHA256SUMS.txt' })
-$sums = @()
-foreach ($f in ($artifacts | Sort-Object FullName)) {
-  $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-  $rel = $f.FullName.Substring($OutDir.Length).TrimStart([char]92, [char]47)
-  $sums += ("{0}  {1}" -f $h, $rel.Replace('\', '/'))
-}
-$sumsPath = Join-Path $OutDir "SHA256SUMS.txt"
-Set-Content -LiteralPath $sumsPath -Value $sums -Encoding ascii
-
+  Where-Object { $_.Name -ne 'SHA256SUMS.txt' -and $_.Name -ne 'BUILD-INFO.txt' })
 $commit = "unknown"
 $gitAny = Get-Command git -ErrorAction SilentlyContinue
 if ($gitAny) {
@@ -271,7 +262,18 @@ $info += "PyInstaller onefile builds are not byte-for-byte reproducible. This fi
 $info += "the pinned inputs and the output hashes so a release can be re-verified."
 Set-Content -LiteralPath (Join-Path $OutDir "BUILD-INFO.txt") -Value $info -Encoding ascii
 
-if ($KeepBuild) { Write-Host "== build work kept at $work" } else { Remove-Item -LiteralPath $work -Recurse -Force }
+# ---- SHA256SUMS.txt (ПІСЛЯ BUILD-INFO: він теж має бути в маніфесті) ----
+$artifacts = @(Get-ChildItem -LiteralPath $OutDir -File -Recurse |
+  Where-Object { $_.Name -ne 'SHA256SUMS.txt' })
+$sums = @()
+foreach ($f in ($artifacts | Sort-Object FullName)) {
+  $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+  $rel = $f.FullName.Substring($OutDir.Length).TrimStart([char]92, [char]47)
+  $sums += ("{0}  {1}" -f $h, $rel.Replace('\', '/'))
+}
+$sumsPath = Join-Path $OutDir "SHA256SUMS.txt"
+Set-Content -LiteralPath $sumsPath -Value $sums -Encoding ascii
+if ($KeepBuild) { Write-Host "== build work kept at $work" }
 
 Write-Host ""
 Write-Host ("== release {0} built in {1}" -f $Version, $OutDir)

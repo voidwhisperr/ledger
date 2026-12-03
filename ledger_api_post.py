@@ -162,8 +162,10 @@ class PostRoutes:
                         self._json({"ok": False, "error_code": "password_too_short",
                             "error": "Password must be at least 8 characters"}, code=400)
                         return
-                    _G()._save_secrets({"auth_hash": _G()._hash_password(new), "auth_pass": ""})
-                    setattr(_G(), "AUTH_HASH", _G()._hash_password(new))
+                    _h = _G()._hash_password(new)     # один хеш для диска й пам'яті
+                    _G()._save_secrets({"auth_hash": _h, "auth_pass": ""})
+                    _G()._revoke_sessions({"auth_hash": _h, "auth_pass": ""})
+                    setattr(_G(), "AUTH_HASH", _h)
                     setattr(_G(), "AUTH_PASS", "")
                     setattr(_G(), "AUTH_MODE", "basic")
                 else:
@@ -180,12 +182,18 @@ class PostRoutes:
                             "error": "Password sign-in is disabled (GT_AUTH=off). Use Cloudflare Access."},
                            code=400)
                 return
+            if self._rate_limited():
+                self._json({"ok": False, "error_code": "too_many_attempts",
+                            "error": "Too many attempts - try again later"}, code=429)
+                return
             old = str(body.get("old") or "")
             new = str(body.get("new") or "")
             if not _G()._verify_password(old):
+                self._note_auth_fail()
                 self._json({"ok": False, "error_code": "invalid_password",
-                        "error": "Invalid current password"}); return
+                        "error": "Invalid current password"}, code=401); return
             if _G()._totp_enabled() and not _G()._totp_verify(str(body.get("otp") or "")):
+                self._note_auth_fail()
                 self._json({"ok": False, "error_code": "invalid_otp",
                             "error": "Invalid 2FA code"}, code=401); return
             if len(new) < 8:
@@ -638,6 +646,7 @@ class PostRoutes:
                         if _c.isalpha():
                             if _c != str(st.get("currency") or "").upper()[:3]:
                                 st["rate_ts"] = 0   # курс іншої валюти не використовувати
+                                st["rate_currency"] = ""
                             st["currency"] = _c
                     if "currency_manual" in body:
                         st["currency_manual"] = bool(body.get("currency_manual"))

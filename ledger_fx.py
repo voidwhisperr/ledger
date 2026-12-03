@@ -50,6 +50,8 @@ def get_rate(force=False):
     rate_cur = str(st.get("rate_currency") or "").upper()[:3]
     # Кеш валідний лише для тієї валюти, для якої його отримали: інакше після
     # зміни мови/валюти баланс перераховувався за курсом попередньої валюти.
+    if rate and st.get("currency_manual"):
+        return rate, ts, "manual"        # ручний курс не перетираємо авто-оновленням
     if rate and not force and (time.time() - ts) < RATE_TTL and rate_cur == cur:
         return rate, ts, "cache"
     try:

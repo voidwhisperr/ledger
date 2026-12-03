@@ -701,13 +701,14 @@ async function saveNotify(){
     price: !!(g('ntPrice') && g('ntPrice').checked),
     restock: !!(g('ntRestock') && g('ntRestock').checked),
     deal: !!(g('ntDeal') && g('ntDeal').checked),
+    deadstock: !!(g('ntDeadstock') && g('ntDeadstock').checked),
   };
   try{
     const d = await fetch('/api/settings/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body: JSON.stringify({notify: val})}).then(r => r.json());
     if(!d.ok){ toast('⚠ ' + (d.error || 'помилка'), false); return; }
     const on = Object.keys(val).filter(k => val[k]).length;
-    toast('✅ Сповіщення: увімкнено ' + on + ' з 9');
+    toast('✅ Сповіщення: увімкнено ' + on + ' з 10');
   }catch(e){ toast('⚠ ' + e, false); }
 }
 

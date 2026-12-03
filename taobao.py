@@ -393,7 +393,7 @@ def taobao_data():
             "agent_seen": seen, "agent_online": agent_online,
             "agent_ago": (int(now - seen) if seen else None),
             "progress": pg,
-            "items": items, "runs": _taobao["runs"][:20], "usd_cny": USD_CNY,
+            "items": items, "runs": _taobao["runs"][:20],
             "landed_pct": LANDED_PCT,
             "min_cny": float(stt.get("taobao_min_cny") or 5),
             "usd_cny": usd_cny,

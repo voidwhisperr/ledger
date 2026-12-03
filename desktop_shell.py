@@ -143,9 +143,9 @@ def register_hotkeys(on_show, on_new_deal):
 def nav_js(tab):
     tab = str(tab).replace("'", "")
     focus = "setTimeout(function(){var f=document.getElementById('plTitle');if(f)f.focus();},250);" if tab == "tracker" else ""
-    return ("(function(){var t=[...document.querySelectorAll('.tabs .tab')]"
-            ".find(x=>String(x.getAttribute('onclick')||'').includes(\"'"+tab+"'\"));"
-            "if(t){sw('"+tab+"',t);window.scrollTo(0,0);}"+focus+"})();")
+    # після CSP-міграції onclick-атрибутів немає: клікаємо кнопку вкладки
+    return ("(function(){var t=document.getElementById('tab-btn-"+tab+"');"
+            "if(t){t.click();window.scrollTo(0,0);}"+focus+"})();")
 
 
 def summary(url, auth=None):
@@ -159,7 +159,7 @@ def summary(url, auth=None):
     month = datetime.date.today().strftime("%Y-%m")
     profit = 0.0
     count = 0
-    for row in (pl if isinstance(pl, list) else (pl.get("items") if isinstance(pl, dict) else []) or []):
+    for row in (pl if isinstance(pl, list) else (pl.get("purchases") if isinstance(pl, dict) else []) or []):
         try:
             if str(row.get("date") or "")[:7] != month:
                 continue
