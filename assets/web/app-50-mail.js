@@ -400,6 +400,10 @@ function renderPurchases(){
   const sf  = g('purFilter')?.value||'';
   const df  = g('plDateFilter')?.value||'';
   const srt = g('plSortF')?.value||'date_d';
+  // зміна фільтра/пошуку/сортування завжди повертає на першу сторінку:
+  // інакше після звуження списку лишаємось на стор. 2 і бачимо "нічого не знайдено"
+  const _sig = [q, sf, df, srt, g('plDateFrom')?.value||'', g('plDateTo')?.value||''].join('|');
+  if(_sig !== plSig){ plSig = _sig; plPg = 1; }
   const now = new Date();
   const todayStr = localDate(now);
   const wkStart = new Date(now); wkStart.setDate(now.getDate()-now.getDay());
@@ -455,7 +459,11 @@ function renderPurchases(){
   refreshCombinedStats();
 
   // Render rows
-  const pp=50, page=plFilt.slice((plPg-1)*pp, plPg*pp);
+  const pp=50;
+  const _pages=Math.max(1, Math.ceil(plFilt.length/pp));
+  if(plPg > _pages) plPg = _pages;
+  if(plPg < 1) plPg = 1;
+  const page=plFilt.slice((plPg-1)*pp, plPg*pp);
   const el=g('purList');
   if(!el) return;
   if(!page.length){el.innerHTML='<div class="none">Записів не знайдено</div>';g('plPag').style.display='none';return;}

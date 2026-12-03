@@ -547,18 +547,28 @@ class PostRoutes:
                     _G()._audit("team.invite", role=_role, name=_name)
                     self._json({"ok": True, "link": _link, "token": _tok, "role": _role})
                 elif self.path.endswith("/remove"):
-                    _mid = str(body.get("id") or "")
+                    _mid = str(body.get("id") or "").strip()
+                    _hit = False
                     for m in d["members"]:
                         if m.get("id") == _mid:
                             m["active"] = False
+                            _hit = True
+                    if not _hit:
+                        self._json({"ok": False, "error": "member not found"}, code=404)
+                        return
                     _G()._team_save(d)
                     _G()._audit("team.remove", member=_mid)
                     self._json({"ok": True})
                 else:
-                    _tok = str(body.get("token") or "")
+                    _tok = str(body.get("token") or "").strip()
+                    _hit = False
                     for inv in d["invites"]:
                         if inv.get("token") == _tok:
                             inv["used_at"] = int(time.time())
+                            _hit = True
+                    if not _hit:
+                        self._json({"ok": False, "error": "invite not found"}, code=404)
+                        return
                     _G()._team_save(d)
                     _G()._audit("team.revoke_invite", token=_tok[:8])
                     self._json({"ok": True})

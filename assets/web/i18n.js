@@ -1428,3 +1428,59 @@ function translateAll(){
     }catch(err){ toast('⚠ '+err, false); }
   });
 })();
+
+// ── Аудит: назви подій (ключі aud.e.<event з '_' замість '.'>) ──
+Object.assign(I18N.uk, {
+  'aud.e.license_activate': 'активовано ліцензію',
+  'aud.e.license_deactivate': 'деактивовано ліцензію',
+  'aud.e.license_revoke': 'відкликано ліцензію',
+  'aud.e.auth_logout': 'вихід із системи',
+  'aud.e.auth_password_change': 'змінено пароль',
+  'aud.e.team_invite': 'запрошено учасника',
+  'aud.e.team_join': 'учасник приєднався',
+  'aud.e.team_remove': 'видалено учасника',
+  'aud.e.team_revoke_invite': 'скасовано запрошення',
+  'aud.e.vault_reveal': 'показано сейф',
+  'aud.e.orders_auto_add': 'замовлення додано автоматично',
+  'aud.e.hosting_backup': 'бекап клієнта',
+  'aud.e.hosting_restore': 'відновлення клієнта',
+  'aud.e.hosting_save': 'збережено клієнта',
+  'aud.e.hosting_provision': 'створено клієнта',
+  'aud.e.hosting_delete': 'видалено клієнта'
+});
+Object.assign(I18N.en, {
+  'aud.e.license_activate': 'license activated',
+  'aud.e.license_deactivate': 'license deactivated',
+  'aud.e.license_revoke': 'license revoked',
+  'aud.e.auth_logout': 'signed out',
+  'aud.e.auth_password_change': 'password changed',
+  'aud.e.team_invite': 'member invited',
+  'aud.e.team_join': 'member joined',
+  'aud.e.team_remove': 'member removed',
+  'aud.e.team_revoke_invite': 'invite cancelled',
+  'aud.e.vault_reveal': 'vault revealed',
+  'aud.e.orders_auto_add': 'order auto-added',
+  'aud.e.hosting_backup': 'client backup',
+  'aud.e.hosting_restore': 'client restored',
+  'aud.e.hosting_save': 'client saved',
+  'aud.e.hosting_provision': 'client provisioned',
+  'aud.e.hosting_delete': 'client deleted'
+});
+Object.assign(I18N.ru, {
+  'aud.e.license_activate': 'активирована лицензия',
+  'aud.e.license_deactivate': 'деактивирована лицензия',
+  'aud.e.license_revoke': 'отозвана лицензия',
+  'aud.e.auth_logout': 'выход из системы',
+  'aud.e.auth_password_change': 'изменён пароль',
+  'aud.e.team_invite': 'приглашён участник',
+  'aud.e.team_join': 'участник присоединился',
+  'aud.e.team_remove': 'удалён участник',
+  'aud.e.team_revoke_invite': 'отменено приглашение',
+  'aud.e.vault_reveal': 'показан сейф',
+  'aud.e.orders_auto_add': 'заказ добавлен автоматически',
+  'aud.e.hosting_backup': 'бэкап клиента',
+  'aud.e.hosting_restore': 'восстановление клиента',
+  'aud.e.hosting_save': 'клиент сохранён',
+  'aud.e.hosting_provision': 'клиент создан',
+  'aud.e.hosting_delete': 'клиент удалён'
+});

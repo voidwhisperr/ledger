@@ -5,7 +5,7 @@
 // STATE
 // ═══════════════════════════════════════════════
 let purchases=[];
-let plPg=1, plFilt=[];
+let plPg=1, plFilt=[], plSig='';
 // Комісії приходять з Python (єдине джерело істини: PLATFORM_FEES/PAYOUT_FEES/ED_FEE)
 const FEE_CFG = window.__FEE_CONFIG__;
 const GT_PAID = window.__PAID_MODE__;

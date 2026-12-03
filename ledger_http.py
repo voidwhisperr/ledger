@@ -226,6 +226,10 @@ class HttpMixin:
                 try:
                     rec = _G()._provision_instance(name, port, sub, plan,
                                               _f("paid_until"))
+                except ValueError as e:
+                    # Windows/без systemd — це не 500, а неможливість функції тут
+                    self._admin_action_error(400, "Provision unavailable", str(e))
+                    return
                 except Exception as e:
                     self._admin_action_error(500, "Provision failed", str(e))
                     return
