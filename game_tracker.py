@@ -51,6 +51,58 @@ import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
 import secrets
 import ledger_fx
+import ledger_provision
+from ledger_provision import (_provision_instance,
+    _deprovision_instance,
+    _restore_client,
+    _backup_client,
+    _monitor_clients,
+    _client_health,
+    _client_disk,
+    _client_backups,
+    _clients_load,
+    _clients_save,
+    _backup_root,
+    _caddyfile,
+    _run,
+    _valid_client_id,
+    _validate_instance_params)
+import ledger_telegram
+from ledger_telegram import (_tg_send,
+    _tg_cfg,
+    _tg_flag,
+    _tg_short,
+    _strip_urls,
+    _mail_details,
+    _mail_who,
+    _mail_notification)
+import ledger_backup
+from ledger_backup import (_build_backup_zip,
+    _restore_test_backup,
+    _verify_backup_zip,
+    _inspect_backup_zip,
+    _decrypt_backup,
+    _apply_backup_import,
+    _backup_team_export,
+    _vault_available)
+import ledger_reports
+from ledger_reports import (_fnum,
+    _is_date,
+    _id_sort_key,
+    _json_safe,
+    _strip_emoji,
+    _csv_cell,
+    _fee_pct_of,
+    _clean_pl,
+    _clean_ed,
+    _clean_team,
+    _clean_cashflow,
+    _clean_audit,
+    _clean_settings_import,
+    _inv_clean,
+    _lots_csv,
+    _report_csv,
+    _month_report)
 from ledger_mailparse import (
     html_to_text as _html_to_text, mail_body as _mail_body,
     classify_mail as _classify_mail, parse_order_fields as _parse_order_fields)
@@ -87,7 +139,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.70"
+APP_VERSION = "1.66.71"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -173,12 +225,6 @@ def _taobao_games_list():
     return out
 
 
-def _id_sort_key(rec):
-    """Сортувальний ключ, стійкий до рядкових id (ed-12345)."""
-    try:
-        return int(str((rec or {}).get("id") or 0)[:18] or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _taobao_scan(selected=None):
@@ -389,211 +435,21 @@ MAX_RECORDS = 20000
 _DATE_RE = None
 
 
-def _is_date(s, allow_empty=False):
-    """YYYY-MM-DD. Порожній рядок — лише якщо явно дозволено."""
-    global _DATE_RE
-    if not s:
-        return bool(allow_empty)
-    if _DATE_RE is None:
-        import re
-        _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-    try:
-        datetime.date.fromisoformat(s)
-    except Exception:
-        return False
-    return bool(_DATE_RE.match(s))
 
 
-def _fnum(value, field, minimum=0.0, maximum=1e9, default=0.0):
-    if value is None or value == "":
-        return default
-    if isinstance(value, bool):
-        raise ValueError(f"{field}: очікується число")
-    try:
-        num = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"{field}: очікується число")
-    if num != num or num in (float("inf"), float("-inf")):
-        raise ValueError(f"{field}: некоректне число")
-    if num < minimum or num > maximum:
-        raise ValueError(f"{field}: поза межами ({minimum}…{maximum})")
-    return num
 
 
-def _json_safe(value, depth=0):
-    """Рекурсивно приводить довільне значення до JSON-безпечного вигляду.
-
-    NaN/±Infinity → 0.0 (json.dumps з allow_nan=True писав би невалідний JSON,
-    який не читають strict-парсери), рядки/колекції обмежуються за розміром.
-    Використовується для «зайвих» полів, які UI зберігає разом із записом.
-    """
-    if depth > 5:
-        return None
-    if value is None or isinstance(value, (bool, int)):
-        return value
-    if isinstance(value, float):
-        return value if math.isfinite(value) else 0.0
-    if isinstance(value, str):
-        return value[:2000]
-    if isinstance(value, dict):
-        out = {}
-        for _i, (_k, _v) in enumerate(value.items()):
-            if _i >= 100:
-                break
-            out[str(_k)[:100]] = _json_safe(_v, depth + 1)
-        return out
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(_v, depth + 1) for _v in list(value)[:200]]
-    return str(value)[:300]
 
 
-def _fee_pct_of(rec, default=None):
-    """Частка комісії для запису P&L (0…1).
-
-    Нові записи зберігають feePct. Для старих записів без feePct
-    відновлюємо частку з afterFee, щоб історія не змінювалася після
-    зміни дефолтних ставок. Якщо нічого не відомо — беремо default.
-    """
-    if not isinstance(rec, dict):
-        return 0.0 if default is None else default
-    raw = rec.get("feePct")
-    if raw not in (None, ""):
-        try:
-            v = float(raw)
-            if v >= 1.0 and v <= 100.0:
-                v /= 100.0
-            if 0.0 <= v <= 1.0:
-                return v
-        except (TypeError, ValueError):
-            pass
-    src = str(rec.get("src") or "")
-    base = PLATFORM_FEES.get(src, 0.0) if default is None else default
-    after = rec.get("afterFee")
-    if after in (None, ""):
-        return base
-    try:
-        sell = float(rec.get("sell") or 0)
-        buy = float(rec.get("buy") or 0)
-        aft = float(after)
-    except (TypeError, ValueError):
-        return base
-    if sell <= 0:
-        return base
-    v = (sell - buy - aft) / sell
-    if 0.0 <= v <= 1.0:
-        return v
-    return base
 
 
 _EMOJI_RE = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]+\s*")
 
 
-def _strip_emoji(t):
-    """Прибирає емодзі з назв платформ («🔵 FunPay» → «FunPay»)."""
-    return _EMOJI_RE.sub("", str(t or "")).strip()
 
 
-def _clean_pl(data):
-    """Валідація/нормалізація P&L. Кидає ValueError з людським текстом."""
-    if not isinstance(data, list):
-        raise ValueError("purchases має бути списком")
-    if len(data) > MAX_RECORDS:
-        raise ValueError(f"забагато записів (>{MAX_RECORDS})")
-    out, now_ms = [], int(time.time() * 1000)
-    for i, rec in enumerate(data):
-        if not isinstance(rec, dict):
-            raise ValueError(f"запис #{i + 1}: очікується об'єкт")
-        rid = rec.get("id")
-        if not isinstance(rid, (int, str)) or isinstance(rid, bool) or rid == "":
-            rid = now_ms + i
-        if isinstance(rid, str):
-            rid = re.sub(r"[^A-Za-z0-9_.:-]", "", rid)[:64] or (now_ms + i)
-        buy  = _fnum(rec.get("buy"), f"запис #{i + 1} buy")
-        sell = _fnum(rec.get("sell"), f"запис #{i + 1} sell")
-        expenses = _fnum(rec.get("expenses"), f"запис #{i + 1} expenses")
-        currency = str(rec.get("currency") or "USD").upper()[:3]
-        if not currency.isalpha():
-            currency = "USD"
-        fx_rate = _fnum(rec.get("fxRate"), f"запис #{i + 1} fxRate", 0.000001, 1e6, 1) or 1
-        src  = str(rec.get("src") or "other").strip()[:32]
-        # src підставляється у data-key/атрибути в UI -> дозволяємо лише
-        # ідентифікатор майданчика, інакше HTML-інʼєкція через назву (Bug 2026-12-02).
-        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,32}", src):
-            src = "other"
-        date = str(rec.get("date") or "")[:10]
-        if not _is_date(date):
-            raise ValueError(f"запис #{i + 1}: дата має бути YYYY-MM-DD")
-        fee_pct = _fee_pct_of({**rec, "src": src, "sell": sell, "buy": buy},
-                              PLATFORM_FEES.get(src, 0.0))
-        after = round(sell * (1 - fee_pct) - buy, 6)
-        out.append({
-            # «зайві» поля зберігаємо, але чистимо: NaN/Infinity та вкладені
-            # структури довільної глибини не мають потрапляти у файл даних.
-            **_json_safe({k: v for k, v in rec.items() if k not in
-               ("id", "title", "src", "srcName", "buy", "sell", "afterFee", "feePct", "expenses", "qty", "date", "platform")}),
-            "id": rid,
-            "title": str(rec.get("title") or "")[:500],
-            "src": src,
-            "srcName": _strip_emoji(str(rec.get("srcName") or src))[:64],
-            "buy": round(buy, 6),
-            "sell": round(sell, 6),
-            "feePct": round(fee_pct, 6),
-            "afterFee": after,
-            "expenses": round(expenses, 6),
-            "currency": currency,
-            "fxRate": round(fx_rate, 6),
-            "qty": int(_fnum(rec.get("qty"), "qty", 0, 1e6, 1) or 1),
-            "date": date,
-            "platform": str(rec.get("platform") or src)[:32],
-        })
-    return out
 
 
-def _clean_ed(data):
-    if not isinstance(data, list):
-        raise ValueError("sales має бути списком")
-    if len(data) > MAX_RECORDS:
-        raise ValueError(f"забагато записів (>{MAX_RECORDS})")
-    out, now_ms = [], int(time.time() * 1000)
-    for i, rec in enumerate(data):
-        if not isinstance(rec, dict):
-            raise ValueError(f"запис #{i + 1}: очікується об'єкт")
-        rid = rec.get("id")
-        if not isinstance(rid, (int, str)) or isinstance(rid, bool) or rid == "":
-            rid = now_ms + i
-        if isinstance(rid, str):
-            rid = re.sub(r"[^A-Za-z0-9_.:-]", "", rid)[:64] or (now_ms + i)
-        if rec.get("price") in (None, ""):
-            raise ValueError(f"запис #{i + 1}: price обовʼязковий")
-        price = _fnum(rec.get("price"), f"запис #{i + 1} price")
-        if price <= 0:
-            raise ValueError(f"запис #{i + 1}: price має бути > 0")
-        buy   = _fnum(rec.get("buy"), f"запис #{i + 1} buy")
-        fee   = rec.get("fee")
-        fee   = round(price * ED_FEE, 6) if fee is None else _fnum(fee, "fee")
-        profit = rec.get("profit")
-        profit = (round(price - fee - buy, 6) if profit is None
-                  else _fnum(profit, "profit", -1e9))
-        date = str(rec.get("date") or "")[:10]
-        if not _is_date(date):
-            raise ValueError(f"запис #{i + 1}: дата обовʼязкова, формат YYYY-MM-DD")
-        out.append({
-            **_json_safe({k: v for k, v in rec.items() if k not in
-               ("id", "date", "title", "price", "buy", "fee", "profit", "orderId", "category")}),
-            "id": rid,
-            "date": date,
-            "title": str(rec.get("title") or "")[:500],
-            "price": round(price, 6),
-            "buy": round(buy, 6),
-            "fee": round(fee, 6),
-            "profit": profit,
-            "orderId": str(rec.get("orderId") or "")[:120],
-            "category": str(rec.get("category") or "")[:80],
-        })
-    # нові записи — зверху (імпорт історичних даних ішов за спаданням дат)
-    out.sort(key=lambda r: (str(r.get("date") or ""),
-                            _id_sort_key(r)), reverse=True)
-    return out
 
 
 # ─────────────────────────────────────────────────
@@ -724,12 +580,6 @@ def _vault_key():
     return k.encode()
 
 
-def _vault_available():
-    try:
-        import cryptography.fernet  # noqa: F401
-        return True
-    except Exception:
-        return False
 
 
 def _vault_enabled():
@@ -996,17 +846,6 @@ _auth_from_settings()
 _DEFAULT_TG = {"token": "", "chat_id": "", "enabled": False,
                "notify_mail": True, "notify_price": True, "notify_new": True}
 
-def _tg_cfg():
-    cfg = dict(_DEFAULT_TG)
-    cfg.update(_read_json(TG_FILE, {}) or {})
-    # Сумісність зі старими .gt_secrets.json (tg_token / tg_chat_id)
-    if not cfg.get("token") or not cfg.get("chat_id"):
-        s = _read_json(SECRETS_FILE, {}) or {}
-        if not cfg.get("token"):
-            cfg["token"] = s.get("tg_token") or ""
-        if not cfg.get("chat_id"):
-            cfg["chat_id"] = str(s.get("tg_chat_id") or "")
-    return cfg
 
 _TG_DEFAULTS = {
     "order": True, "message": True, "watchdog": True,
@@ -1016,48 +855,8 @@ _TG_DEFAULTS = {
 }
 
 
-def _tg_flag(kind):
-    """Чи надсилати цей тип сповіщень (перемикачі в ⚙️ Налаштування)."""
-    try:
-        st = _read_json(SETTINGS_FILE, {}) or {}
-        key = "notify_" + kind
-        return bool(st.get(key, _TG_DEFAULTS.get(kind, False)))
-    except Exception:
-        return bool(_TG_DEFAULTS.get(kind, False))
 
 
-def _tg_send(text, force=False):
-    """Надсилає повідомлення в Telegram. Ніколи не кидає виняток.
-
-    force=True — для кнопки «Тест»: ігнорує enabled, але токен/chat_id все одно
-    мусять бути задані.
-    """
-    cfg = _tg_cfg()
-    token = (cfg.get("token") or "").strip()
-    chat  = str(cfg.get("chat_id") or "").strip()
-    if not cfg.get("enabled") and not force:
-        return {"ok": False, "error_code": "tg_disabled",
-                "error": "Telegram notifications are disabled"}
-    if not token or not chat:
-        return {"ok": False, "error_code": "tg_not_configured",
-                "error": "Telegram token or chat_id is not set"}
-    try:
-        payload = urllib.parse.urlencode({
-            "chat_id": chat,
-            "text": text[:3900],
-            "parse_mode": "HTML",
-            "disable_web_page_preview": "true",
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            data=payload,
-            headers={"Content-Type": "application/x-www-form-urlencoded"})
-        with urllib.request.urlopen(req, timeout=12) as r:
-            res = json.loads(r.read().decode("utf-8", "replace"))
-        return {"ok": bool(res.get("ok")),
-                "error": None if res.get("ok") else res.get("description", "Telegram error")}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
 
 # ─────────────────────────────────────────────────
 # 📧 GMAIL → TELEGRAM
@@ -1128,17 +927,6 @@ def _mail_hdr(value):
 
 
 
-def _mail_details(body):
-    """Рядки-деталі для Telegram-сповіщення."""
-    f = _parse_order_fields(body)
-    out = []
-    if f["orderId"]:
-        out.append("🆔 " + f["orderId"])
-    if f["price"] is not None:
-        out.append("💵 $%.2f" % f["price"])
-    if f["game"]:
-        out.append("🎮 " + f["game"])
-    return out
 
 
 def _gmail_folders(mail):
@@ -1204,66 +992,12 @@ def _mail_key(msg, subject, sender, body):
 _URL_RE = re.compile(r"https?://\S+")
 
 
-def _strip_urls(text):
-    """Прибирає посилання (трекінгові редиректи) з тексту листа."""
-    t = _URL_RE.sub("", str(text or ""))
-    t = re.sub(r"\(\s*\)", "", t)
-    t = re.sub(r"[ \t]{2,}", " ", t)
-    return t.strip()
 
 
-def _tg_short(text, limit=160):
-    """Перший змістовний рядок: без картинок, таблиць, посилань і сміття."""
-    raw = str(text or "")
-    raw = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw)          # ![alt](url)
-    raw = re.sub(r"\[[^\]]{0,40}\]\([^)]*\)", " ", raw)       # [text](url) — геть
-    raw = re.sub(r"https?://\S+", " ", raw)
-    best = ""
-    for line in raw.splitlines():
-        t = re.sub(r"[|_*`>#~\[\]()]+", " ", line)
-        t = re.sub(r"\s+", " ", t).strip(" -·•:;,.")
-        if len(re.findall(r"[A-Za-zА-Яа-яІіЇїЄєґҐ0-9]", t)) < 6:
-            continue
-        if t.lower().startswith(("eldorado", "zeusx", "funpay", "reply now")):
-            continue
-        if len(t) > len(best):
-            best = t
-        if len(best) >= limit:
-            break
-    return (best or "")[:limit]
 
 
-def _mail_who(subject):
-    """Імʼя співрозмовника з теми листа («X wants to chat…»)."""
-    m = re.search(r"^(.{2,40}?)\s+(?:wants to chat|sent you|is asking|написав|пише)",
-                  subject or "", re.I)
-    return m.group(1).strip() if m else ""
 
 
-def _mail_notification(kind, platform, subject, body, test=False):
-    """Короткий Telegram-текст листа: хто, про що, без сміття й посилань."""
-    prefix = "🧪 <b>СИМУЛЯЦІЯ</b>\n" if test else ""
-    raw_body = body
-    clean_subj = _strip_urls(subject)[:140]
-    clean_body = _strip_urls(body)
-
-    if kind == "message":
-        who = _mail_who(clean_subj)
-        lines = ["%s💬 <b>%s</b> · %s" % (prefix, _html_mod.escape(who or "Повідомлення"), platform)]
-        snippet = _tg_short(raw_body, 160)
-        if snippet:
-            lines.append("> " + _html_mod.escape(snippet))
-        return "\n".join(lines)
-
-    details = _mail_details(body)
-    lines = ["%s💰 <b>НОВЕ ЗАМОВЛЕННЯ</b> · %s" % (prefix, platform),
-             "📌 " + _html_mod.escape(clean_subj or "(без теми)")]
-    lines += details
-    if not details:
-        short = _tg_short(clean_body, 200)
-        if short:
-            lines.append("<i>" + _html_mod.escape(short) + "</i>")
-    return "\n".join(lines)
 
 
 # ─────────────────────────────────────────────────
@@ -1911,41 +1645,6 @@ def _inv_save_http(handler):
         return False
 
 
-def _inv_clean(items):
-    """Валідація списку закупівель."""
-    if not isinstance(items, list):
-        raise ValueError("items має бути списком")
-    if len(items) > 5000:
-        raise ValueError("забагато записів (>5000)")
-    out = []
-    for i, r in enumerate(items):
-        if not isinstance(r, dict):
-            raise ValueError(f"запис #{i + 1}: очікується об'єкт")
-        rid = r.get("id") or f"inv-{int(time.time() * 1000)}-{i}"
-        rid = re.sub(r"[^A-Za-z0-9_.:-]", "", str(rid))[:64] or f"inv-{int(time.time() * 1000)}-{i}"
-        title = str(r.get("title") or "").strip()[:200]
-        if not title:
-            raise ValueError(f"запис #{i + 1}: порожня назва")
-        try:
-            cost = round(float(r.get("cost") or 0), 2)
-        except (TypeError, ValueError):
-            raise ValueError(f"запис #{i + 1}: собівартість не число")
-        if cost < 0 or cost > 1e6:
-            raise ValueError(f"запис #{i + 1}: собівартість поза межами")
-        status = str(r.get("status") or "in_stock")
-        if status not in INV_STATUSES:
-            status = "in_stock"
-        out.append({
-            "id": str(rid)[:64], "date": str(r.get("date") or datetime.date.today().isoformat())[:10],
-            "title": title, "game": str(r.get("game") or "")[:60],
-            "cost": cost, "source": str(r.get("source") or "")[:60],
-            "status": status, "sale_id": r.get("sale_id") or "",
-            "sold_at": int(r.get("sold_at") or 0),
-            "note": str(r.get("note") or "")[:300],
-            "account": str(r.get("account") or "")[:4000],
-            "ts": int(r.get("ts") or time.time()),
-        })
-    return out
 
 
 def _inv_public(x):
@@ -4195,260 +3894,12 @@ def _buy_list(limit=20, days=180, fee=0.095):
             "games": len(stats), "days": days, "fee": fee}
 
 
-def _csv_cell(value):
-    s = "" if value is None else str(value)
-    if s[:1] in ("=", "+", "-", "@", "\t", "\r"):
-        s = "'" + s
-    return s
 
 
-def _lots_csv(markup=30.0, source="inventory", limit=50, game=""):
-    """CSV для заливки лотів: назва, ціна з націнкою, опис, джерело.
-
-    Дані акаунтів (логін/пароль) у файл НЕ потрапляють.
-    """
-    try:
-        markup = max(0.0, min(500.0, float(markup)))
-    except (TypeError, ValueError):
-        markup = 30.0
-    game_l = str(game or "").lower().strip()
-    rows = []
-    if source == "inventory":
-        for r in (_read_json(INVENTORY_FILE, []) or []):
-            if r.get("status") != "in_stock":
-                continue
-            if game_l and game_l not in (str(r.get("game") or "") + str(r.get("title") or "")).lower():
-                continue
-            cost = float(r.get("cost") or 0)
-            rows.append({
-                "title": str(r.get("title") or "")[:180],
-                "price": round(cost * (1 + markup / 100), 2),
-                "game": str(r.get("game") or ""),
-                "description": ("Server: see title. Instant delivery. "
-                                "Fast response. Cost basis not included."),
-                "source": "inventory",
-                "cost": cost,
-                "url": "",
-            })
-    elif source == "suppliers":
-        for p in (_supplier_cache or []):
-            if p.get("gone"):
-                continue
-            title = str(p.get("title") or "")
-            if game_l and game_l not in title.lower():
-                continue
-            try:
-                price = float(p.get("price") or 0)
-            except (TypeError, ValueError):
-                continue
-            rows.append({
-                "title": title[:180],
-                "price": round(price * (1 + markup / 100), 2),
-                "game": str(p.get("sourceName") or ""),
-                "description": ("Instant delivery. Fast response. Source: %s"
-                                % (p.get("sourceName") or "")),
-                "source": str(p.get("sourceName") or ""),
-                "cost": price,
-                "url": str(p.get("url") or ""),
-            })
-    else:
-        for x in (_taobao.get("items") or []):
-            title = str(x.get("title_en") or x.get("title_cn") or "")
-            if game_l and game_l not in title.lower():
-                continue
-            try:
-                price = float(x.get("price_usd") or 0)
-            except (TypeError, ValueError):
-                continue
-            rows.append({
-                "title": title[:180],
-                "price": round(price * (1 + markup / 100), 2),
-                "game": str(x.get("game") or ""),
-                "description": "Instant delivery. Fast response.",
-                "source": "taobao",
-                "cost": price,
-                "url": str(x.get("href") or ""),
-            })
-    rows.sort(key=lambda r: r["price"])
-    rows = rows[:max(1, min(500, int(limit or 50)))]
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
-    w.writerow(["title", "price", "game", "description", "source", "cost", "url"])
-    for r in rows:
-        w.writerow([_csv_cell(r["title"]), r["price"], _csv_cell(r["game"]),
-                    _csv_cell(r["description"]), _csv_cell(r["source"]),
-                    r["cost"], _csv_cell(r["url"])])
-    return "\ufeff" + buf.getvalue(), len(rows)
 
 
-def _month_report(month=""):
-    """Місячний звіт: продажі, закупівлі, комісії, касовий потік, прибуток."""
-    month = (month or datetime.date.today().strftime("%Y-%m"))[:7]
-    pl = [r for r in (_read_json(PL_FILE, []) or [])
-          if str(r.get("date") or "").startswith(month)]
-    ed = [r for r in (_read_json(ED_FILE, []) or [])
-          if str(r.get("date") or "").startswith(month)]
-    inv = [r for r in (_read_json(INVENTORY_FILE, []) or [])
-           if str(r.get("date") or "").startswith(month)]
-
-    def num(x):
-        try:
-            return float(x or 0)
-        except (TypeError, ValueError):
-            return 0.0
-
-    pl_sell = round(sum(num(r.get("sell")) for r in pl), 2)
-    pl_after = round(sum(num(r.get("afterFee")) for r in pl), 2)
-    pl_buy = round(sum(num(r.get("buy")) for r in pl), 2)
-    # afterFee вже = sell - fee - buy, тому комісію НЕ можна рахувати як sell - afterFee
-    # (інакше в комісії опиняється закупівля, а прибуток зменшується вдвічі).
-    pl_fee = round(sum(num(r.get("sell")) * _fee_pct_of(r) for r in pl), 2)
-    pl_expenses = round(sum(num(r.get("expenses")) for r in pl), 2)
-    pl_profit = round(pl_after - pl_expenses, 2)
-
-    ed_rev = round(sum(num(r.get("price")) for r in ed), 2)
-    ed_fee = round(sum(num(r.get("fee")) for r in ed), 2)
-    ed_buy = round(sum(num(r.get("buy")) for r in ed), 2)
-    ed_profit = round(sum(num(r.get("profit")) for r in ed), 2)
-
-    purchases = round(sum(num(r.get("cost")) for r in inv), 2)
-    sold_inv = [r for r in (_read_json(INVENTORY_FILE, []) or [])
-                if r.get("status") == "sold"]
-    inv_value = round(sum(num(r.get("cost")) for r in
-                         (_read_json(INVENTORY_FILE, []) or [])
-                         if r.get("status") == "in_stock"), 2)
-
-    revenue = round(pl_sell + ed_rev, 2)
-    fees = round(pl_fee + ed_fee, 2)
-    cogs = round(pl_buy + ed_buy, 2)
-    profit = round(pl_profit + ed_profit, 2)
-    cash = round(revenue - fees - purchases, 2)
-
-    items = []
-    for r in pl:
-        items.append({"date": str(r.get("date") or "")[:10], "title": str(r.get("title") or ""),
-                      "platform": str(r.get("srcName") or r.get("src") or ""),
-                      "sell": round(num(r.get("sell")), 2), "fee": round(num(r.get("sell")) * _fee_pct_of(r), 2),
-                      "buy": round(num(r.get("buy")), 2),
-                      "profit": round(num(r.get("afterFee")) - num(r.get("expenses")), 2),
-                      "currency": str(r.get("currency") or "USD")})
-    for r in ed:
-        items.append({"date": str(r.get("date") or "")[:10], "title": str(r.get("title") or ""),
-                      "platform": "Eldorado", "sell": round(num(r.get("price")), 2),
-                      "fee": round(num(r.get("fee")), 2), "buy": round(num(r.get("buy")), 2),
-                      "profit": round(num(r.get("profit")), 2), "currency": "USD"})
-    items.sort(key=lambda x: (x["date"], x["title"]), reverse=True)
-    cf_month = [x for x in (_read_json(CASHFLOW_FILE, []) or [])
-                if isinstance(x, dict) and str(x.get("date") or "").startswith(month)]
-    cf_tot = {"hold": 0.0, "available": 0.0, "withdrawn": 0.0}
-    for x in cf_month:
-        st = str(x.get("status") or "hold")
-        if st in cf_tot:
-            cf_tot[st] += num(x.get("amount"))
-    _st = _read_json(SETTINGS_FILE, {}) or {}
-    tax_rate = float(_st.get("tax_rate") if _st.get("tax_rate") is not None else 5)
-    tax_base = round(max(0.0, profit), 2)
-    tax_est = round(tax_base * tax_rate / 100.0, 2)
-
-    by_day = {}
-    for r in pl:
-        d = str(r.get("date") or "")[:10]
-        if d:
-            by_day[d] = round(by_day.get(d, 0) + num(r.get("sell")), 2)
-    for r in ed:
-        d = str(r.get("date") or "")[:10]
-        if d:
-            by_day[d] = round(by_day.get(d, 0) + num(r.get("price")), 2)
-
-    return {
-        "ok": True, "month": month,
-        "sales": {"pl_count": len(pl), "ed_count": len(ed), "count": len(pl) + len(ed),
-                  "revenue": revenue, "fees": fees, "cogs": cogs, "profit": profit},
-        "pl": {"count": len(pl), "sell": pl_sell, "after_fee": pl_after,
-               "buy": pl_buy, "fee": pl_fee, "expenses": pl_expenses, "profit": pl_profit},
-        "ed": {"count": len(ed), "revenue": ed_rev, "fee": ed_fee,
-               "buy": ed_buy, "profit": ed_profit},
-        "items": items[:500],
-        "cashflow": {k: round(v, 2) for k, v in cf_tot.items()},
-        "tax": {"rate": tax_rate, "base": tax_base, "estimate": tax_est},
-        "purchases": {"count": len(inv), "cost": purchases},
-        "stock": {"in_stock_value": inv_value, "sold_total": len(sold_inv)},
-        "cash": cash,
-        "by_day": [{"date": k, "revenue": v} for k, v in sorted(by_day.items())],
-    }
 
 
-def _report_csv(rep, lang="uk"):
-    """CSV місячного звіту (Excel: BOM + ;). lang = uk/en/ru."""
-    T = {
-        "uk": {
-            "month": "Місяць", "metric": "Показник", "value": "Значення",
-            "sales": "Продажів усього", "revenue": "Виторг",
-            "fees": "Комісії майданчиків", "cogs": "Собівартість проданого",
-            "profit": "Прибуток", "purchases": "Закупівлі цього місяця",
-            "cash": "Касовий потік (виторг-комісії-закупівлі)",
-            "plcols": ["P&L", "продажів", "виторг", "після комісії",
-                       "собівартість", "комісія", "прибуток"],
-            "edcols": ["ELDORADO", "продажів", "виторг", "комісія",
-                       "собівартість", "прибуток"],
-            "day": "День", "dayrev": "Виторг",
-        },
-        "en": {
-            "month": "Month", "metric": "Metric", "value": "Value",
-            "sales": "Total sales", "revenue": "Revenue",
-            "fees": "Marketplace fees", "cogs": "Cost of goods sold",
-            "profit": "Profit", "purchases": "Purchases this month",
-            "cash": "Cash flow (revenue-fees-purchases)",
-            "plcols": ["P&L", "deals", "revenue", "after fee",
-                       "cost", "fee", "profit"],
-            "edcols": ["ELDORADO", "deals", "revenue", "fee",
-                       "cost", "profit"],
-            "day": "Day", "dayrev": "Revenue",
-        },
-        "ru": {
-            "month": "Месяц", "metric": "Показатель", "value": "Значение",
-            "sales": "Продаж всего", "revenue": "Выручка",
-            "fees": "Комиссии площадок", "cogs": "Себестоимость проданного",
-            "profit": "Прибыль", "purchases": "Закупки за месяц",
-            "cash": "Денежный поток (выручка-комиссии-закупки)",
-            "plcols": ["P&L", "продаж", "выручка", "после комиссии",
-                       "себестоимость", "комиссия", "прибыль"],
-            "edcols": ["ELDORADO", "продаж", "выручка", "комиссия",
-                       "себестоимость", "прибыль"],
-            "day": "День", "dayrev": "Выручка",
-        },
-    }
-    t = T.get(str(lang or "uk")[:2], T["uk"])
-    buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
-    w.writerow([t["month"], rep.get("month")])
-    w.writerow([])
-    w.writerow([t["metric"], t["value"]])
-    for name, key in ((t["sales"], ("sales", "count")),
-                      (t["revenue"], ("sales", "revenue")),
-                      (t["fees"], ("sales", "fees")),
-                      (t["cogs"], ("sales", "cogs")),
-                      (t["profit"], ("sales", "profit")),
-                      (t["purchases"], ("purchases", "cost")),
-                      (t["cash"], ("cash",))):
-        v = rep
-        for k in key:
-            v = (v or {}).get(k) if isinstance(v, dict) else v
-        w.writerow([name, v])
-    w.writerow([])
-    w.writerow(t["plcols"])
-    p = rep.get("pl") or {}
-    w.writerow(["", p.get("count"), p.get("sell"), p.get("after_fee"),
-                p.get("buy"), p.get("fee"), p.get("profit")])
-    w.writerow(t["edcols"])
-    e = rep.get("ed") or {}
-    w.writerow(["", e.get("count"), e.get("revenue"), e.get("fee"),
-                e.get("buy"), e.get("profit")])
-    w.writerow([])
-    w.writerow([t["day"], t["dayrev"]])
-    for d in rep.get("by_day") or []:
-        w.writerow([d.get("date"), d.get("revenue")])
-    return "\ufeff" + buf.getvalue()
 
 
 ENC_MAGIC = b"LEDGER-ENC-1\n"
@@ -4471,200 +3922,16 @@ def _encrypt_backup(raw, password):
     return ENC_MAGIC + salt + nonce + ct
 
 
-def _decrypt_backup(raw, password):
-    if not raw.startswith(ENC_MAGIC):
-        return raw
-    try:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-        from cryptography.hazmat.primitives import hashes
-    except Exception:
-        raise ValueError("для розшифрування потрібен пакет cryptography")
-    body = raw[len(ENC_MAGIC):]
-    if len(body) < 29:
-        raise ValueError("пошкоджений зашифрований бекап")
-    salt, nonce, ct = body[:16], body[16:28], body[28:]
-    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=200000)
-    key = kdf.derive(str(password or "").encode("utf-8"))
-    try:
-        return AESGCM(key).decrypt(nonce, ct, ENC_MAGIC + salt)
-    except Exception:
-        raise ValueError("невірний пароль або пошкоджений файл")
 
 
-def _backup_team_export(data):
-    """Серіалізує .gt_team.json для бекапу БЕЗ invite-токенів.
-
-    Токен запрошення — це bearer-креденшел: хто його має, той стає учасником
-    команди. Тому токен не вивозиться; решта полів запрошення лишається, щоб
-    бекап зберігав контекст. Формат файлу не змінюється, і _clean_team() на
-    імпорті так само приймає СТАРІ бекапи з токенами — сумісність збережено.
-    """
-    try:
-        team = json.loads(data.decode("utf-8")) if data else {}
-    except Exception:
-        team = {}
-    if not isinstance(team, dict):
-        team = {}
-    invites = []
-    for inv in (team.get("invites") or []):
-        if isinstance(inv, dict):
-            invites.append({k: v for k, v in inv.items() if k != "token"})
-    out = {"members": list(team.get("members") or []),
-           "invites": invites,
-           "invite_tokens_exported": False}
-    return json.dumps(out, ensure_ascii=False).encode("utf-8")
 
 
-def _build_backup_zip():
-    """zip з даними трекера + manifest sha256.
-
-    Секрети (.gt_secrets.json), паролі й токени НЕ включаються.
-    Приватність: замість «попередити, що всередині є чутливе» обрано
-    безпечніший варіант — чутливе не вивозити:
-      * .gt_audit.json (журнал із клієнтськими IP та історією дій) у бекап
-        не потрапляє взагалі;
-      * з .gt_team.json прибираються invite-токени (див. _backup_team_export).
-    Сумісність відновлення: _BACKUP_IMPORT_MAP/_restore_test_backup досі
-    приймають ці файли, тож бекапи старих версій імпортуються як раніше.
-    """
-    files = ((".gt_pl.json", PL_FILE), (".gt_eldorado.json", ED_FILE),
-             (".gt_goal.json", GOAL_FILE),
-             (".gt_settings.json", SETTINGS_FILE),
-             # важливі дані, які раніше не потрапляли в бекап:
-             (".gt_inventory.json", INVENTORY_FILE),
-             (".gt_cashflow.json", CASHFLOW_FILE),
-             (".gt_team.json", TEAM_FILE),
-             # .gt_audit.json НЕ додаємо: там клієнтські IP та історія дій.
-             (".gt_taobao.json", TAOBAO_FILE),
-             (".gt_imported.json", IMPORTED_FILE),
-             (".gt_sitemap.json", NEWS_STATE_FILE),
-             (".gt_scraper.json", SCRAPER_STATE_FILE),
-             (".gt_mail_queue.json", MAIL_QUEUE_FILE))
-    manifest = {"app": "GameTracker", "version": APP_VERSION,
-                "created": datetime.datetime.now().isoformat(timespec="seconds"),
-                "files": {},
-                # документація в самому бекапі: що саме не вивезено і чому
-                "excluded": {
-                    ".gt_audit.json": "audit log (client IPs) is not exported",
-                    ".gt_team.json invites[].token":
-                        "team invite tokens are bearer credentials; not exported",
-                }}
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, path in files:
-            if not os.path.exists(path):
-                continue
-            with open(path, "rb") as f:
-                data = f.read()
-            if name == ".gt_team.json":
-                data = _backup_team_export(data)
-            z.writestr(name, data)
-            manifest["files"][name] = {"size": len(data),
-                                       "sha256": hashlib.sha256(data).hexdigest()}
-        z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
-    return buf.getvalue(), manifest
 
 
-def _verify_backup_zip(raw, password=""):
-    """Перевіряє zip/enc: manifest + sha256 кожного файлу."""
-    raw = _decrypt_backup(raw, password)
-    try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            _total = sum(i.file_size for i in z.infolist())
-            if _total > 80 * 1024 * 1024:
-                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
-            names = set(z.namelist())
-            if "manifest.json" not in names:
-                return {"ok": False, "error": "manifest.json відсутній"}
-            manifest = json.loads(z.read("manifest.json").decode("utf-8"))
-            bad = []
-            for name, meta in (manifest.get("files") or {}).items():
-                if name not in names:
-                    bad.append(name + ": missing"); continue
-                h = hashlib.sha256(z.read(name)).hexdigest()
-                if h != meta.get("sha256"):
-                    bad.append(name + ": sha256")
-            return {"ok": not bad, "error": "; ".join(bad[:5]) if bad else None,
-                    "files": len(manifest.get("files") or {}),
-                    "created": manifest.get("created")}
-    except zipfile.BadZipFile:
-        return {"ok": False, "error": "не zip"}
 
 
-def _restore_test_backup(raw, password=""):
-    """Безпечний restore-test у тимчасовій папці: розпаковує, парсить JSON, прибирає."""
-    import tempfile
-    raw = _decrypt_backup(raw, password)
-    tmp = tempfile.mkdtemp(prefix="ledger_restore_")
-    try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            _total = sum(i.file_size for i in z.infolist())
-            if _total > 80 * 1024 * 1024:
-                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
-            names = set(z.namelist())
-            manifest = json.loads(z.read("manifest.json").decode("utf-8")) if "manifest.json" in names else {}
-            allowed = {".gt_pl.json", ".gt_eldorado.json", ".gt_goal.json",
-                       ".gt_settings.json", ".gt_taobao.json", ".gt_imported.json",
-                       ".gt_sitemap.json", ".gt_scraper.json", ".gt_mail_queue.json",
-                       ".gt_inventory.json", ".gt_cashflow.json", ".gt_team.json",
-                       ".gt_audit.json"}
-            counts = {}
-            for name in names:
-                if name not in allowed:
-                    continue
-                path = z.extract(name, tmp)
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                if name == ".gt_pl.json":
-                    counts["pl"] = len(data) if isinstance(data, list) else 0
-                elif name == ".gt_eldorado.json":
-                    counts["ed"] = len(data) if isinstance(data, list) else 0
-                elif name == ".gt_goal.json":
-                    counts["goal"] = len(data) if isinstance(data, list) else 0
-            return {"ok": True, "counts": counts, "files": len(names),
-                    "created": manifest.get("created"), "version": manifest.get("version")}
-    except Exception as e:
-        return {"ok": False, "error": str(e)[:200]}
-    finally:
-        try:
-            import shutil as _sh
-            _sh.rmtree(tmp, ignore_errors=True)
-        except Exception:
-            pass
 
 
-def _inspect_backup_zip(raw, password=""):
-    """Перевіряє бекап без запису: manifest, файли, кількість записів."""
-    raw = _decrypt_backup(raw, password)
-    if len(raw) > 50 * 1024 * 1024:
-        raise ValueError("файл завеликий (>50 МБ)")
-    try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            names = z.namelist()
-            # захист від zip-бомби: ліміт на РОЗПАКОВАНИЙ розмір
-            try:
-                _unpacked = sum(int(i.file_size) for i in z.infolist())
-            except Exception:
-                raise ValueError("не вдалося перевірити розмір бекапу — відхилено")
-            if _unpacked > 80 * 1024 * 1024:
-                raise ValueError("бекап розпаковується завелико (>80 МБ)")
-            manifest = {}
-            if "manifest.json" in names:
-                manifest = json.loads(z.read("manifest.json").decode("utf-8"))
-            counts = {}
-            for n, key in ((".gt_pl.json", "pl"), (".gt_eldorado.json", "ed"),
-                           (".gt_goal.json", "goal")):
-                if n in names:
-                    try:
-                        counts[key] = len(json.loads(z.read(n).decode("utf-8")) or [])
-                    except Exception:
-                        counts[key] = 0
-            return {"ok": True, "files": names, "manifest": manifest,
-                    "counts": counts, "version": manifest.get("version"),
-                    "created": manifest.get("created")}
-    except zipfile.BadZipFile:
-        raise ValueError("це не zip-бекап")
 
 
 # ── імпорт бекапу: мапа файлів, валідація ВСІХ файлів ДО запису ──────
@@ -4697,231 +3964,14 @@ _SETTINGS_IMPORT_STRINGS = {"cloud_dir": 500, "currency": 3, "app_name": 32,
                             "pay_payoneer": 300, "pay_tg": 300, "pay_note": 300}
 
 
-def _clean_cashflow(data):
-    """Валідація cashflow із бекапу: жодного невалідного запису у файл."""
-    if not isinstance(data, list):
-        raise ValueError("cashflow у бекапі має бути списком")
-    if len(data) > 5000:
-        raise ValueError("cashflow: забагато записів (>5000)")
-    out = []
-    for i, rec in enumerate(data):
-        if not isinstance(rec, dict):
-            raise ValueError(f"cashflow #{i + 1}: очікується об'єкт")
-        rid = re.sub(r"[^A-Za-z0-9_.:-]", "",
-                     str(rec.get("id") or ("cf-%d-%d" % (int(time.time() * 1000), i))))[:64]
-        platform = str(rec.get("platform") or "other")[:24]
-        status = str(rec.get("status") or "hold").lower()
-        if status not in ("hold", "available", "withdrawn"):
-            status = "hold"
-        amount = _fnum(rec.get("amount"), f"cashflow #{i + 1} amount", 0, 1e9)
-        date = str(rec.get("date") or "")[:10]
-        if date and not _is_date(date):
-            date = ""
-        ad = str(rec.get("availableDate") or "")[:10]
-        if ad and not _is_date(ad):
-            ad = ""
-        try:
-            ts = int(rec.get("ts") or 0)
-        except (TypeError, ValueError):
-            ts = 0
-        out.append({"id": rid, "platform": platform, "amount": round(amount, 2),
-                    "status": status, "date": date,
-                    "note": str(rec.get("note") or "")[:200], "ts": ts,
-                    "saleId": str(rec.get("saleId") or "")[:80],
-                    "order": str(rec.get("order") or "")[:80],
-                    "availableDate": ad})
-    return out
 
 
-def _clean_team(data):
-    """Валідація team із бекапу: відомі поля, ролі лише manager/viewer."""
-    if not isinstance(data, dict):
-        raise ValueError("team у бекапі має бути об'єктом")
-    members = data.get("members") or []
-    invites = data.get("invites") or []
-    if not isinstance(members, list) or not isinstance(invites, list):
-        raise ValueError("team: members/invites мають бути списками")
-    def _iv(value):
-        try:
-            return int(value or 0)
-        except (TypeError, ValueError):
-            return 0
-    out_m = []
-    for m in members[:200]:
-        if not isinstance(m, dict):
-            continue
-        mid = re.sub(r"[^A-Za-z0-9_.:-]", "", str(m.get("id") or ""))[:64]
-        if not mid:
-            continue
-        role = str(m.get("role") or "viewer")
-        if role not in ("manager", "viewer"):
-            role = "viewer"
-        out_m.append({"id": mid, "name": str(m.get("name") or "Team member")[:60],
-                      "role": role, "created": _iv(m.get("created")),
-                      "last_seen": _iv(m.get("last_seen")),
-                      "active": bool(m.get("active"))})
-    out_i = []
-    for inv in invites[:200]:
-        if not isinstance(inv, dict):
-            continue
-        tok = re.sub(r"[^A-Za-z0-9_-]", "", str(inv.get("token") or ""))[:80]
-        if not tok:
-            continue
-        role = str(inv.get("role") or "viewer")
-        if role not in ("manager", "viewer"):
-            role = "viewer"
-        out_i.append({"token": tok, "role": role,
-                      "name": str(inv.get("name") or "Team member")[:60],
-                      "created": _iv(inv.get("created")),
-                      "expires": _iv(inv.get("expires")),
-                      "used_at": _iv(inv.get("used_at")),
-                      "used_by": re.sub(r"[^A-Za-z0-9_.:-]", "",
-                                        str(inv.get("used_by") or ""))[:64]})
-    return {"members": out_m, "invites": out_i}
 
 
-def _clean_audit(data):
-    """Валідація audit із бекапу: лише list[dict], останні 500 подій."""
-    if not isinstance(data, list):
-        raise ValueError("audit у бекапі має бути списком")
-    out = []
-    for rec in data[-500:]:
-        if isinstance(rec, dict):
-            out.append(_json_safe(rec))
-    return out
 
 
-def _clean_settings_import(data):
-    """Валідація налаштувань із бекапу: відомі ключі з перевіркою ТИПІВ.
-
-    Невалідний тип → ValueError (імпорт відхиляється цілком), інакше після
-    restore налаштування з 'NaN'/рядків у числах давали вічні 500.
-    """
-    if not isinstance(data, dict):
-        raise ValueError("налаштування у бекапі мають бути об'єктом")
-    out = {}
-    for key, (lo, hi) in _SETTINGS_IMPORT_NUMS.items():
-        if key not in data:
-            continue
-        v = data.get(key)
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(f"налаштування {key}: очікується число")
-        try:
-            fv = _fnum(v, key, lo, hi)
-        except ValueError as e:
-            raise ValueError(f"налаштування {key}: {e}")
-        out[key] = fv
-    for key in _SETTINGS_IMPORT_BOOLS:
-        if key in data:
-            if not isinstance(data[key], bool):
-                raise ValueError(f"налаштування {key}: очікується true/false")
-            out[key] = data[key]
-    if out.get("vault_enabled") and not _vault_available():
-        out["vault_enabled"] = False
-    for key, lim in _SETTINGS_IMPORT_STRINGS.items():
-        if key not in data:
-            continue
-        v = data.get(key)
-        if not isinstance(v, str):
-            raise ValueError(f"налаштування {key}: очікується рядок")
-        out[key] = v.strip()[:lim]
-    if "lang" in out and out["lang"].lower() not in ("uk", "en", "ru"):
-        raise ValueError("налаштування lang: очікується uk/en/ru")
-    if "currency" in out:
-        _c = out["currency"].upper()
-        if not (_c.isalpha() and len(_c) == 3):
-            raise ValueError("налаштування currency: очікується код з 3 літер")
-        out["currency"] = _c
-    if "app_name" in out and not out["app_name"]:
-        out["app_name"] = "Ledger"
-    if "zeusx_tier" in out:
-        _zt = out["zeusx_tier"].lower()
-        out["zeusx_tier"] = _zt if _zt in {t["id"] for t in ZEUSX_TIERS} else "iron"
-    if "fee_profiles" in data:
-        fp = data.get("fee_profiles")
-        if not isinstance(fp, dict):
-            raise ValueError("налаштування fee_profiles: очікується об'єкт")
-        clean = {}
-        for k in ("funpay", "eldorado", "other"):
-            if k not in fp:
-                continue
-            v = fp.get(k)
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"fee_profiles.{k}: очікується число")
-            clean[k] = round(_fnum(v, "fee_profiles." + k, 0.0, 1.0), 6)
-        games = {}
-        gsrc = fp.get("games")
-        if gsrc is not None:
-            if not isinstance(gsrc, dict):
-                raise ValueError("fee_profiles.games: очікується об'єкт")
-            for g, row in list(gsrc.items())[:200]:
-                if not isinstance(row, dict):
-                    continue
-                r = {}
-                for pk in ("funpay", "eldorado", "other"):
-                    if pk not in row:
-                        continue
-                    pv = row.get(pk)
-                    if isinstance(pv, bool) or not isinstance(pv, (int, float)):
-                        raise ValueError(
-                            f"fee_profiles.games.{g}.{pk}: очікується число")
-                    r[pk] = round(_fnum(pv, "fee", 0.0, 1.0), 6)
-                if r:
-                    games[str(g)[:80]] = r
-        if clean:
-            out["fee_profiles"] = {**clean, "games": games}
-    if "payout_days" in data:
-        pd = data.get("payout_days")
-        if not isinstance(pd, dict):
-            raise ValueError("налаштування payout_days: очікується об'єкт")
-        clean = {}
-        for k in PAYOUT_DAYS_DEFAULT:
-            if k not in pd:
-                continue
-            v = pd.get(k)
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"payout_days.{k}: очікується число")
-            clean[k] = int(_fnum(v, "payout_days." + k, 0, 90))
-        if clean:
-            out["payout_days"] = clean
-    for kind in _TG_DEFAULTS:
-        key = "notify_" + kind
-        if key in data:
-            if not isinstance(data[key], bool):
-                raise ValueError(f"налаштування {key}: очікується true/false")
-            out[key] = data[key]
-    if "keep_online" in data:
-        if not isinstance(data["keep_online"], dict):
-            raise ValueError("налаштування keep_online: очікується об'єкт")
-        out["keep_online"] = _json_safe(data["keep_online"])
-    if "price_targets" in data:
-        if not isinstance(data["price_targets"], list):
-            raise ValueError("налаштування price_targets: очікується список")
-        out["price_targets"] = _json_safe(data["price_targets"])
-    return out
 
 
-def _apply_backup_import(kind, obj, name):
-    """Перетворює розпарсений JSON на безпечний для запису об'єкт."""
-    if kind == "pl":
-        return _clean_pl(obj)
-    if kind == "ed":
-        return _clean_ed(obj)
-    if kind == "goal":
-        if not isinstance(obj, dict):
-            raise ValueError("ціль у бекапі має бути об'єктом")
-        return _json_safe(obj)
-    if kind == "inv":
-        return _inv_clean(obj)
-    if kind == "cashflow":
-        return _clean_cashflow(obj)
-    if kind == "team":
-        return _clean_team(obj)
-    if kind == "audit":
-        return _clean_audit(obj)
-    if kind == "settings":
-        return _clean_settings_import(obj)
-    raise ValueError(f"{name}: невідомий тип файлу")
 
 
 def _import_backup_zip(raw, password=""):
@@ -8925,27 +7975,10 @@ def _license_server_url():
     return (url or "https://ledger.70-34-243-50.sslip.io").rstrip("/")
 
 
-def _clients_load():
-    d = _read_json(CLIENTS_FILE, []) or []
-    return d if isinstance(d, list) else []
 
 
-def _clients_save(d):
-    _atomic_dump(CLIENTS_FILE, d[-500:])
 
 
-def _client_health(url):
-    try:
-        import urllib.request
-        base = str(url or "").rstrip("/")
-        _h = (urllib.parse.urlsplit(base).hostname or "").lower()
-        if _h not in ("127.0.0.1", "localhost", "::1"):
-            return False, "non-local host refused"
-        with urllib.request.urlopen(base + "/api/health", timeout=8) as resp:
-            d = json.loads(resp.read().decode("utf-8", "replace"))
-        return bool(d.get("ok")), str(d.get("version") or "")
-    except Exception as e:
-        return False, str(e)[:80]
 
 
 # ── validation for host-controlled instance parameters (shell-injection guard) ──
@@ -8954,321 +7987,28 @@ _SUBDOMAIN_LABEL_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 _CLIENT_NAME_RE = re.compile(r"^[\w .@+'\-]{1,80}$", re.UNICODE)
 
 
-def _valid_client_id(cid):
-    """Client ids are generated as 8..16 lowercase hex chars (os.urandom().hex())."""
-    return bool(_ID_RE.match(str(cid or "")))
 
 
-def _validate_instance_params(name, port, subdomain):
-    """Validate every client-controlled provision field before use.
-
-    Commands below are argument lists executed with shell=False, so validated
-    values are never parsed by a shell. A subdomain may be a single label
-    matching ^[a-z0-9-]{1,40}$ or a dotted FQDN whose labels match it (the
-    documented client1.<host> form); uppercase, whitespace, ';', '$', quotes
-    and '..' are rejected.
-    """
-    name = str(name or "").strip()
-    if not name or not _CLIENT_NAME_RE.match(name):
-        raise ValueError("invalid client name (letters, digits, space, . _ @ + ' - only)")
-    try:
-        port = int(port or 0)
-    except (TypeError, ValueError):
-        raise ValueError("invalid port (integer required)")
-    if port and (port < 1024 or port > 65535):
-        raise ValueError("port must be between 1024 and 65535")
-    sub = str(subdomain or "").strip()
-    if sub:
-        labels = sub.split(".")
-        if len(sub) > 253 or any(not _SUBDOMAIN_LABEL_RE.match(x) for x in labels):
-            raise ValueError("invalid subdomain (lowercase letters, digits, '-' only)")
-    return name, port, sub
 
 
-def _run(cmd, timeout=90):
-    """Run a command WITHOUT a shell; `cmd` must be an argument list.
-
-    No shell is used on this path: client-controlled id/name/subdomain
-    values are validated and passed as argv entries, never interpolated into a
-    command string.
-    """
-    import subprocess
-    try:
-        if isinstance(cmd, str):
-            cmd = shlex.split(cmd)   # legacy callers only; never evaluated by a shell
-        else:
-            cmd = [str(x) for x in cmd]
-        p = subprocess.run(cmd, shell=False, capture_output=True, text=True,
-                           timeout=timeout)
-        return p.returncode, (p.stdout or "")[-2000:], (p.stderr or "")[-2000:]
-    except Exception as e:
-        return 1, "", str(e)[:300]
 
 
-def _caddyfile():
-    return os.environ.get("GT_CADDYFILE") or "/etc/caddy/Caddyfile"
 
 
-def _provision_instance(name, port, subdomain, plan, paid_until):
-    """Create an isolated Ledger instance as a systemd service + Caddy site."""
-    name, port, subdomain = _validate_instance_params(name, port, subdomain)
-    if os.name != "posix" or not shutil.which("systemctl"):
-        raise ValueError("provisioning requires Linux with systemd")
-    cid = os.urandom(4).hex()
-    if not _valid_client_id(cid):
-        raise ValueError("internal id generation failed")
-    if not port:
-        port = 8800 + (int(cid[:4], 16) % 1000)
-    root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
-    app = os.path.join(root, cid, "app")
-    data = os.path.join(root, cid, "data")
-    os.makedirs(app, exist_ok=True)
-    os.makedirs(data, exist_ok=True)
-    src = str(_BASE_DIR)
-    for f in ("game_tracker.py", "ui.py", "license.py", "platforms.py", "ledger_fx.py",
-              "ledger_mailparse.py",
-              "taobao.py", "taobao_core.py", "taobao_collector.py", "remote_proxy.py"):
-        sp = os.path.join(src, f)
-        if os.path.exists(sp):
-            shutil.copy2(sp, os.path.join(app, f))
-    if os.path.isdir(os.path.join(src, "assets")):
-        shutil.copytree(os.path.join(src, "assets"), os.path.join(app, "assets"), dirs_exist_ok=True)
-    password = os.urandom(9).hex()
-    _env_dir = os.environ.get("GT_CLIENTS_ENV") or "/etc/ledger-clients"
-    try:
-        os.makedirs(_env_dir, exist_ok=True)
-    except OSError:
-        pass
-    _env_path = os.path.join(_env_dir, cid + ".env")
-    with open(_env_path, "w", encoding="utf-8") as _fh:
-        _fh.write("GT_AUTH_PASS=%s\n" % password)
-    try:
-        os.chmod(_env_path, 0o600)
-    except OSError:
-        pass
-    _run_user = os.environ.get("GT_CLIENT_USER") or ""
-    if not _run_user:
-        try:
-            import pwd as _pwd
-            _pwd.getpwnam("ledger")
-            _run_user = "ledger"
-        except Exception:
-            _run_user = ""
-    _user_block = ""
-    if _run_user:
-        _user_block = "User=%s\nGroup=%s\n" % (_run_user, _run_user)
-        try:
-            import pwd as _pwd2
-            _uid = _pwd2.getpwnam(_run_user).pw_uid
-            _gid = _pwd2.getpwnam(_run_user).pw_gid
-            for _d in (app, data):
-                for _root2, _dirs, _files in os.walk(_d):
-                    os.chown(_root2, _uid, _gid)
-                    for _fn in _files:
-                        os.chown(os.path.join(_root2, _fn), _uid, _gid)
-        except Exception:
-            pass
-    unit = ("[Unit]\nDescription=Ledger client %s\nAfter=network.target\n\n"
-            "[Service]\nType=simple\nWorkingDirectory=%s\n"
-            "Environment=PORT=%d GT_DATA_DIR=%s GT_BIND=127.0.0.1 GT_PAID=0 "
-            "GT_AUTH=basic GT_NO_BROWSER=1 GT_LICENSE_SERVER_MODE=0\n"
-            "EnvironmentFile=%s\n%s"
-            "NoNewPrivileges=yes\nPrivateTmp=yes\nProtectSystem=full\nProtectHome=read-only\n"
-            "ExecStart=/usr/bin/python3 %s/game_tracker.py\nRestart=always\nRestartSec=3\n\n"
-            "[Install]\nWantedBy=multi-user.target\n"
-            % (cid, app, port, data, _env_path, _user_block, app))
-    upath = "/etc/systemd/system/gametracker-%s.service" % cid
-    with open(upath, "w", encoding="utf-8") as fh:
-        fh.write(unit)
-    rc, out, err = _run(["systemctl", "daemon-reload"])
-    if rc != 0:
-        raise ValueError("systemd failed: " + (err or out))
-    rc, out, err = _run(["systemctl", "enable", "--now",
-                         "gametracker-%s" % cid])
-    if rc != 0:
-        raise ValueError("systemd failed: " + (err or out))
-    url = "http://127.0.0.1:%d" % port
-    caddy_done = False
-    domain = (subdomain or "").strip()
-    if domain:
-        block = ("\n# ledger-client:%s\n%s {\n    reverse_proxy 127.0.0.1:%d\n}\n# /ledger-client:%s\n"
-                 % (cid, domain, port, cid))
-        cf = _caddyfile()
-        backup = None
-        try:
-            with open(cf, encoding="utf-8") as fh:
-                old = fh.read()
-            backup = old
-            with open(cf + ".ledger-bak", "w", encoding="utf-8") as fh:
-                fh.write(old)
-            with open(cf, "a", encoding="utf-8") as fh:
-                fh.write(block)
-            rc, out, err = _run(["caddy", "validate", "--config", cf])
-            if rc != 0:
-                with open(cf, "w", encoding="utf-8") as fh:
-                    fh.write(old)
-                raise ValueError("caddy validate failed: " + (err or out))
-            rc, out, err = _run(["systemctl", "reload", "caddy"])
-            if rc != 0:
-                with open(cf, "w", encoding="utf-8") as fh:
-                    fh.write(old)
-                raise ValueError("caddy reload failed: " + (err or out))
-            caddy_done = True
-            url = "https://" + domain
-        except Exception:
-            if backup is not None:
-                try:
-                    with open(cf, "w", encoding="utf-8") as fh:
-                        fh.write(backup)
-                    _run(["systemctl", "reload", "caddy"])
-                except Exception:
-                    pass
-            raise
-    ok, ver = _client_health(url if not domain else "http://127.0.0.1:%d" % port)
-    return {"id": cid, "name": name, "port": port, "url": url,
-            "subdomain": domain, "plan": plan, "password": password,
-            "service": "gametracker-%s" % cid, "created": int(time.time()),
-            "paid_until": paid_until, "caddy": caddy_done,
-            "last_ok": ok, "last_check": int(time.time()), "version": ver,
-            "status": "active" if ok else "starting"}
 
 
-def _deprovision_instance(cid, purge=False):
-    cid = str(cid or "").strip()
-    if not _valid_client_id(cid):
-        raise ValueError("invalid client id")
-    if os.name != "posix":
-        raise ValueError("deprovisioning requires Linux")
-    _run(["systemctl", "disable", "--now", "gametracker-%s" % cid])
-    try:
-        os.remove("/etc/systemd/system/gametracker-%s.service" % cid)
-    except OSError:
-        pass
-    _run(["systemctl", "daemon-reload"])
-    cf = _caddyfile()
-    try:
-        with open(cf, encoding="utf-8") as fh:
-            text = fh.read()
-        start = text.find("# ledger-client:%s" % cid)
-        end = text.find("# /ledger-client:%s" % cid)
-        if start >= 0 and end > start:
-            end += len("# /ledger-client:%s" % cid)
-            with open(cf + ".ledger-bak", "w", encoding="utf-8") as fh:
-                fh.write(text)
-            with open(cf, "w", encoding="utf-8") as fh:
-                fh.write(text[:start] + text[end:])
-            _run(["systemctl", "reload", "caddy"])
-    except OSError:
-        pass
-    if purge:
-        root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
-        shutil.rmtree(os.path.join(root, cid), ignore_errors=True)
 
 
-def _backup_root():
-    return os.environ.get("GT_BACKUP_ROOT") or "/root/backups"
 
 
-def _client_backups(cid):
-    if not _valid_client_id(str(cid or "")):
-        return []
-    d = os.path.join(_backup_root(), cid)
-    if not os.path.isdir(d):
-        return []
-    out = []
-    for f in os.listdir(d):
-        if f.endswith(".tar.gz"):
-            p = os.path.join(d, f)
-            try:
-                out.append({"name": f, "size": os.path.getsize(p), "ts": os.path.getmtime(p)})
-            except OSError:
-                pass
-    return sorted(out, key=lambda x: x["ts"], reverse=True)
 
 
-def _backup_client(cid, keep=7):
-    cid = str(cid or "").strip()
-    if not _valid_client_id(cid):
-        raise ValueError("invalid client id")
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
-    if not os.path.isdir(data):
-        raise ValueError("client data dir not found")
-    dest = os.path.join(_backup_root(), cid)
-    os.makedirs(dest, exist_ok=True)
-    name = time.strftime("%Y%m%d-%H%M%S") + ".tar.gz"
-    path = os.path.join(dest, name)
-    rc, out, err = _run(["tar", "czf", path, "-C", data, "."], timeout=300)
-    if rc != 0:
-        raise ValueError("tar failed: " + (err or out))
-    old = _client_backups(cid)
-    for x in old[keep:]:
-        try:
-            os.remove(os.path.join(dest, x["name"]))
-        except OSError:
-            pass
-    return {"name": name, "size": os.path.getsize(path), "ts": time.time()}
 
 
-def _restore_client(cid):
-    cid = str(cid or "").strip()
-    if not _valid_client_id(cid):
-        raise ValueError("invalid client id")
-    backups = _client_backups(cid)
-    if not backups:
-        raise ValueError("no backups")
-    rec = next((c for c in _clients_load() if c.get("id") == cid), None)
-    if not rec:
-        raise ValueError("client not found")
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
-    if rec.get("service"):
-        _run(["systemctl", "stop", "gametracker-%s" % cid])
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    if os.path.isdir(data):
-        _run(["mv", data, "%s.before-restore-%s" % (data, stamp)])
-    os.makedirs(data, exist_ok=True)
-    path = os.path.join(_backup_root(), cid, backups[0]["name"])
-    rc, out, err = _run(["tar", "xzf", path, "-C", data], timeout=300)
-    if rec.get("service"):
-        _run(["systemctl", "start", "gametracker-%s" % cid])
-    if rc != 0:
-        raise ValueError("restore failed: " + (err or out))
-    return backups[0]["name"]
 
 
-def _client_disk(cid):
-    if not _valid_client_id(str(cid or "")):
-        return "—"
-    data = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/root/clients", cid, "data")
-    rc, out, err = _run(["du", "-sh", data], timeout=20)
-    parts = out.split() if rc == 0 else []
-    return parts[0] if parts else "—"
 
 
-def _monitor_clients(alert=True):
-    clients = _clients_load()
-    changed = False
-    for c in clients:
-        if not c.get("service"):
-            continue
-        prev = c.get("last_ok")
-        url = c.get("url") or ("http://127.0.0.1:%s" % c.get("port"))
-        ok, ver = _client_health(url)
-        c["last_ok"] = ok
-        c["last_check"] = int(time.time())
-        if ver:
-            c["version"] = ver
-        if prev is not None and bool(prev) != bool(ok):
-            changed = True
-            name = c.get("name") or c.get("id")
-            if not ok and alert:
-                _tg_send("🔴 <b>Клієнт недоступний</b>\n%s\n%s" % (_html_mod.escape(str(name)), _html_mod.escape(str(url))))
-            elif ok and alert:
-                _tg_send("🟢 <b>Клієнт знову працює</b>\n%s\n%s" % (_html_mod.escape(str(name)), _html_mod.escape(str(url))))
-        if prev is None:
-            changed = True
-    if changed:
-        _clients_save(clients)
-    return clients
 
 
 def _monitor_loop():
@@ -10067,6 +8807,18 @@ def _restock_insights(days=30):
         return {'ok': True, 'days': days, 'items': items[:5]}
     except Exception as e:
         return {'ok': False, 'error': str(e)[:200]}
+
+
+ledger_reports.bind(globals(), ['CASHFLOW_FILE', 'ED_FEE', 'ED_FILE', 'INVENTORY_FILE', 'INV_STATUSES', 'MAX_RECORDS', 'PAYOUT_DAYS_DEFAULT', 'PLATFORM_FEES', 'PL_FILE', 'SETTINGS_FILE', 'ZEUSX_TIERS', '_DATE_RE', '_EMOJI_RE', '_SETTINGS_IMPORT_BOOLS', '_SETTINGS_IMPORT_NUMS', '_SETTINGS_IMPORT_STRINGS', '_TG_DEFAULTS', '_read_json', '_supplier_cache', '_taobao', '_vault_available', 'io'])
+
+
+ledger_backup.bind(globals(), ['APP_VERSION', 'CASHFLOW_FILE', 'ED_FILE', 'ENC_MAGIC', 'GOAL_FILE', 'IMPORTED_FILE', 'INVENTORY_FILE', 'MAIL_QUEUE_FILE', 'NEWS_STATE_FILE', 'PL_FILE', 'SCRAPER_STATE_FILE', 'SETTINGS_FILE', 'TAOBAO_FILE', 'TEAM_FILE'])
+
+
+ledger_telegram.bind(globals(), ['SECRETS_FILE', 'SETTINGS_FILE', 'TG_FILE', '_DEFAULT_TG', '_TG_DEFAULTS', '_URL_RE', '_read_json'])
+
+
+ledger_provision.bind(globals(), ['CLIENTS_FILE', '_BASE_DIR', '_CLIENT_NAME_RE', '_ID_RE', '_SUBDOMAIN_LABEL_RE', '_atomic_dump', '_read_json'])
 
 
 def main():

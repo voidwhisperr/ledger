@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.66.71 — game_tracker: звіти, бекапи, Telegram, provisioning у модулях
+- `ledger_reports.py` — валідація записів (`_clean_pl`, `_clean_ed`, `_clean_team`,
+  `_clean_cashflow`, `_inv_clean`, `_clean_settings_import`), CSV (`_csv_cell`,
+  `_lots_csv`, `_report_csv`) і місячний звіт `_month_report`.
+- `ledger_backup.py` — `_build_backup_zip`, `_decrypt_backup`, `_verify_backup_zip`,
+  `_inspect_backup_zip`, `_restore_test_backup`, `_apply_backup_import`, `_backup_team_export`.
+- `ledger_telegram.py` — `_tg_cfg`, `_tg_send`, `_tg_flag`, `_tg_short`, `_strip_urls`,
+  `_mail_details`, `_mail_who`, `_mail_notification`.
+- `ledger_provision.py` — `_provision_instance`, `_deprovision_instance`, `_restore_client`,
+  `_backup_client`, `_monitor_clients`, `_client_*`, `_run`, `_validate_instance_params`.
+- Механізм: `bind(globals(), [імена])` підставляє потрібні глобальні імена, тіла
+  функцій перенесені дослівно; список імен генерується статичним аналізом
+  (`scripts/split_module.py`).
+- `game_tracker.py`: 10 512 → **9 009** рядків. Новий `docs/ARCHITECTURE.md` —
+  карта модулів і план для `Handler`/auth.
+- `tests/test_reports_module.py` (13 перевірок), модулі додані в provisioning і CI.
+
 ## v1.66.70 — game_tracker: модуль розбору листів
 - `ledger_mailparse.py`: `html_to_text()`, `mail_body()`, `classify_mail()`,
   `parse_order_fields()` — витягнуто з `game_tracker.py`; функції чисті (без глобалів
