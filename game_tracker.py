@@ -83,7 +83,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.66"
+APP_VERSION = "1.66.67"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -6407,6 +6407,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except OSError:
                     self._send(404, "text/plain", b"404")
                 return
+            # Статичні ресурси дашборда: assets/web/{index.html?,app.css,*.js}.
+            # Лише ця тека, лише .js/.css — реальний шлях перевіряємо після realpath.
+            if _name.startswith("web/"):
+                _base = os.path.realpath(os.path.join(str(_ASSETS_DIR), "web"))
+                _fp = os.path.realpath(os.path.join(str(_ASSETS_DIR), _name))
+                if _fp.startswith(_base + os.sep) and _fp.lower().endswith((".js", ".css")):
+                    try:
+                        with open(_fp, "rb") as _fh:
+                            _data = _fh.read()
+                        _ct = ("text/css; charset=utf-8" if _fp.lower().endswith(".css")
+                               else "application/javascript; charset=utf-8")
+                        self._send(200, _ct, _data,
+                                   extra={"Cache-Control": "public, max-age=300"})
+                    except OSError:
+                        self._send(404, "text/plain", b"404")
+                    return
             self._send(404, "text/plain", b"404")
             return
 

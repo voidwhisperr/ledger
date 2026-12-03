@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Regenerate the ACTS registry from data-act attributes found in ui.py.
+"""Regenerate the ACTS registry in assets/web/registry.js.
 
-Names that have no definition in ui.py are reported (exit 1).
+Names come from data-act attributes in index.html and from actAttr() calls in
+the JS modules; definitions are looked up in the JS modules. Names without a
+definition are reported (exit 1).
 """
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-UI = ROOT / "ui.py"
+WEB = ROOT / "assets" / "web"
+REG = WEB / "registry.js"
 START_MARK = "/* CSP:ACTS-START"
 END_MARK = "/* CSP:ACTS-END */"
 
@@ -31,9 +34,11 @@ def defined(name, src):
 
 
 def main():
-    src = UI.read_text(encoding="utf-8")
-    names = set(USE_RE.findall(src)) | set(ACTATTR_RE.findall(src))
-    kinds = {n: defined(n, src) for n in names}
+    tpl = (WEB / "index.html").read_text(encoding="utf-8")
+    mods = [p for p in sorted(WEB.glob("*.js")) if p.name != "registry.js"]
+    js_all = "\n".join(p.read_text(encoding="utf-8") for p in mods)
+    names = set(USE_RE.findall(tpl + "\n" + js_all)) | set(ACTATTR_RE.findall(js_all))
+    kinds = {n: defined(n, js_all) for n in names}
     missing = sorted(n for n in names if not kinds[n])
     ok = sorted(n for n in names if kinds[n])
     body = "/* CSP:ACTS-START — генерує scripts/csp/gen_registry.py; не редагувати вручну */\n"
@@ -46,11 +51,12 @@ def main():
         body += "  " + entry + ("," if i + 1 < len(ok) else "") + "\n"
     body += "});\n"
     body += END_MARK
-    a = src.index(START_MARK)
-    b = src.index(END_MARK) + len(END_MARK)
-    out = src[:a] + body + src[b:]
-    if out != src:
-        UI.write_text(out, encoding="utf-8")
+    reg = REG.read_text(encoding="utf-8")
+    a = reg.index(START_MARK)
+    b = reg.index(END_MARK) + len(END_MARK)
+    out = reg[:a] + body + reg[b:]
+    if out != reg:
+        REG.write_text(out, encoding="utf-8")
     print("acts=%d registry=%d missing=%d" % (len(names), len(ok), len(missing)))
     if missing:
         print("MISSING (no definition):", missing)

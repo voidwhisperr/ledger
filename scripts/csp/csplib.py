@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Shared helpers for the CSP refactor: parse ui.py, find inline handlers,
-classify them and rewrite simple ones into data-act attributes."""
-import re
+"""Shared helpers for the CSP tooling.
 
+Після поділу ui.py (2026-12-03) розмітка лежить у assets/web/index.html,
+а JS — в assets/web/*.js. `load()` повертає об'єднаний текст (шаблон + JS),
+щоб інвентар/лінт бачили і статичні, і динамічні (з JS-рядків) обробники.
+"""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WEB = ROOT / "assets" / "web"
+TPL = WEB / "index.html"
 START = 'HTML = r"""'
 
 SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.S | re.I)
@@ -12,13 +20,37 @@ TAB_RE = re.compile(r'<div id="tab-([a-z]+)"')
 CLICK_ATTR = {"click": "data-act", "change": "data-change", "input": "data-input",
               "keydown": "data-keydown", "blur": "data-blur"}
 
+# (start, end, path, text) для шаблону і кожного JS-файлу
+RANGES = []
+TPL_LEN = 0
 
-def load(src):
-    start = src.index(START) + len(START)
-    end = src.index('"""', start)
-    html = src[start:end]
-    blocks = [(m.start(), m.end()) for m in SCRIPT_RE.finditer(html)]
-    return html, start, blocks
+
+def load(src=None):
+    """Return (html, start, blocks). html = шаблон + усі assets/web/*.js.
+
+    src ігнорується (лишився для сумісності зі старими викликами).
+    """
+    global RANGES, TPL_LEN
+    if not TPL.is_file():
+        raise FileNotFoundError("assets/web/index.html відсутній")
+    tpl = TPL.read_text(encoding="utf-8")
+    RANGES = [(0, len(tpl), str(TPL), tpl)]
+    TPL_LEN = len(tpl)
+    html = tpl
+    for p in sorted(WEB.glob("*.js")):
+        txt = "\n" + p.read_text(encoding="utf-8")
+        RANGES.append((len(html), len(html) + len(txt), str(p), txt))
+        html += txt
+    blocks = [(TPL_LEN, len(html))] if len(html) > TPL_LEN else []
+    return html, 0, blocks
+
+
+def locate(pos):
+    """(path, line) для позиції в об'єднаному тексті."""
+    for a, b, path, text in RANGES:
+        if a <= pos < b:
+            return path, text.count("\n", 0, pos - a) + 1
+    return "?", 0
 
 
 def in_blocks(pos, blocks):
@@ -28,7 +60,7 @@ def in_blocks(pos, blocks):
     return False
 
 
-def find_handlers(html, src, start, blocks):
+def find_handlers(html, src=None, start=0, blocks=()):
     out = []
     for m in ATTR_RE.finditer(html):
         body = m.group(3)
@@ -43,12 +75,14 @@ def find_handlers(html, src, start, blocks):
             hm = re.search(pat, tagtxt)
             if hm:
                 hint += (" " if hint else "") + hm.group(1)[:40]
+        path, line = locate(pos)
         out.append({
             "attr": "on" + m.group(1).lower(),
             "ev": m.group(1).lower(),
             "body": body,
             "pos": pos,
-            "line": src.count("\n", 0, start + pos) + 1,
+            "line": line,
+            "file": path,
             "tag": (tm.group(1).lower() if tm else "?"),
             "hint": hint,
             "dynamic": in_blocks(pos, blocks),
@@ -58,19 +92,15 @@ def find_handlers(html, src, start, blocks):
 
 
 def section_bounds(html, blocks):
-    """Ordered (name, start, end) regions of the template."""
-    tabs = [(m.group(1), m.start()) for m in TAB_RE.finditer(html)]
+    """Ordered (name, start, end) regions of the markup template."""
+    tabs = [(m.group(1), m.start()) for m in TAB_RE.finditer(html[:TPL_LEN])]
     bounds = []
-    first_tab = tabs[0][1] if tabs else len(html)
-    last_script_end = blocks[-1][1] if blocks else len(html)
+    first_tab = tabs[0][1] if tabs else TPL_LEN
     bounds.append(("head", 0, first_tab))
     for i, (name, pos) in enumerate(tabs):
-        if i + 1 < len(tabs):
-            end = tabs[i + 1][1]
-        else:
-            end = next((a for a, _ in blocks if a > pos), len(html))
+        end = tabs[i + 1][1] if i + 1 < len(tabs) else TPL_LEN
         bounds.append((name, pos, end))
-    bounds.append(("cmdk", last_script_end, len(html)))
+    bounds.append(("cmdk", TPL_LEN, len(html)))
     return bounds
 
 

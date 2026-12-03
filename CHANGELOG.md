@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.66.67 — ui.py розділено: шаблон, стилі та JS в assets/web
+- Розмітку винесено у `assets/web/index.html`, стилі — `assets/web/app.css`, JS —
+  `assets/web/{dispatcher,app,i18n,registry}.js`. `ui.py`: **10 266 → 49 рядків**;
+  лишився `render_html()` (конфіг, мова, режим оплати, бренд-іконка, cache-busting `__ASSET_V__`).
+- `game_tracker.py` віддає `/assets/web/*.js|*.css` (whitelist + `realpath`-перевірка
+  проти traversal). Конфіг комісій передається крихітним inline-скриптом із nonce;
+  зовнішні скрипти дозволені `script-src 'self'`.
+- `scripts/csp`: `csplib.load()` читає шаблон + усі JS-модулі; `inventory`, `lint_csp`,
+  `gen_registry` оновлені під нову розкладку; кодмод `convert.py` прибрано (inline-обробників 0).
+- CI: `node --check` для `assets/web/*.js`.
+- Ledger-Plus синхронізовано; `.exe` потребує перебілду.
+
 ## v1.66.66 — аудит безпеки: SheetJS, підпис, CI, гігієна
 - `assets/xlsx.full.min.js`: SheetJS 0.18.5 → **0.20.3** (офіційний CDN SheetJS) у Ledger і Ledger+; закриває CVE-2023-30533 (prototype pollution через `XLSX.read`) і CVE-2024-22363 (ReDoS). Ledger і раніше не викликав `XLSX.read` на користувацьких файлах, тепер і залежність безпечна. `tests/test_assets.py` пінить SHA-256 обох вендорних бандлів.
 - Підпис: прибрано `docs/ledger-codesign.cer` і всі рекомендації додавати самопідписаний корінь у Trusted Root (переписано `docs/SIGNING.md`, `docs/DEPLOY.md`) — самопідпис дає лише «Unknown publisher», для публікації потрібен OV/EV.

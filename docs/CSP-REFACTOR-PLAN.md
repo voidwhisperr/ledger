@@ -1,5 +1,11 @@
 # План: UI-01 — прибрати 'unsafe-inline' з CSP
 
+> **2026-12-03 (оновлення розкладки):** моноліт `ui.py` розділено — розмітка
+> `assets/web/index.html`, стилі `assets/web/app.css`, JS
+> `assets/web/{dispatcher,app,i18n,registry}.js`; `ui.py` — тонкий рендерер
+> (плейсхолдери, бренд-іконка). Кроки нижче виконувались у старій розкладці;
+> `scripts/csp` оновлені під нову (див. `scripts/csp/README.md`).
+
 Статус: **виконано 2026-12-02**. Поточний стан: `script-src 'self' 'nonce-<random>'`
 (без unsafe-inline і без unsafe-eval); `style-src 'unsafe-inline'` лишається —
 inline-стилі не є XSS-вектором.

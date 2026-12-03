@@ -43,6 +43,9 @@ jobs:
         run: python -m pytest -q tests/test_license.py
       - name: Fee regression tests
         run: python -m pytest -q tests/fee_pct_test.py
+      - name: JS syntax (assets/web)
+        run: |
+          for f in assets/web/*.js; do node --check "$f"; done
       - name: Vendored asset pins
         run: python tests/test_assets.py
       - name: FunPay cookie import

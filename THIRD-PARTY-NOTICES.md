@@ -49,7 +49,7 @@ Windows 10/11 systems it is normally already installed.
 
 ## 2. Vendored JavaScript and runtime resources
 
-The dashboard is a single HTML page emitted from `ui.py`. Chart.js and
+The dashboard is a static page (`assets/web/index.html`, filled by `ui.py`). Chart.js and
 SheetJS are **vendored locally** in `assets/` and served from the app itself
 (`script-src 'self'`); only the font still comes from Google Fonts.
 

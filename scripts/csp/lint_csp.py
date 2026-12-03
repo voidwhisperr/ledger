@@ -3,7 +3,7 @@
 """CSP lint: не дає inline-обробникам повернутися.
 
 Перевіряє:
-  1. ui.py — 0 inline on*-атрибутів;
+  1. assets/web/index.html + assets/web/*.js — 0 inline on*-атрибутів;
   2. усі data-act/data-change/... імена мають визначення (ACTS-реєстр);
   3. усі inline <script> у шаблонах мають nonce="__CSP_NONCE__";
   4. у CSP немає script-src unsafe-inline.
@@ -47,26 +47,29 @@ def scan_scripts(text, label):
 
 
 def main():
-    ui = (ROOT / "ui.py").read_text(encoding="utf-8")
     gt = (ROOT / "game_tracker.py").read_text(encoding="utf-8")
+    template = (L.WEB / "index.html").read_text(encoding="utf-8")
+    js_files = sorted(L.WEB.glob("*.js"))
+    js_all = "\n".join(p.read_text(encoding="utf-8") for p in js_files)
 
-    html, start, blocks = L.load(ui)
-    handlers = L.find_handlers(html, ui, start, blocks)
-    check("ui.py: 0 inline on*-атрибутів", not handlers,
-          [(h["line"], h["attr"]) for h in handlers[:5]])
-    scan_scripts(html, "ui.py")
+    html, start, blocks = L.load()
+    handlers = L.find_handlers(html, None, 0, blocks)
+    check("assets/web: 0 inline on*-атрибутів", not handlers,
+          [(h["file"], h["line"], h["attr"]) for h in handlers[:5]])
+    scan_scripts(template, "index.html")
+    check("assets/web: JS-модулі (%d)" % len(js_files), len(js_files) >= 4)
 
     # реєстр дій
-    names = set(re.findall(r'data-(?:act|change|input|keydown|blur)="([A-Za-z_$][\w$]*)"', ui))
-    names |= set(re.findall('actAttr\\(\\s*["\']([A-Za-z_$][\\w$]*)["\']', ui))
+    names = set(re.findall(r'data-(?:act|change|input|keydown|blur)="([A-Za-z_$][\w$]*)"', template + "\n" + js_all))
+    names |= set(re.findall('actAttr\\(\\s*["\']([A-Za-z_$][\\w$]*)["\']', js_all))
     missing = []
     for n in sorted(names):
         pats = [r"^(?:async\s+)?function\s+" + re.escape(n) + r"\s*\(",
                 r"^(?:const|let|var)\s+" + re.escape(n) + r"\s*=",
                 r"^\s*window\." + re.escape(n) + r"\s*="]
-        if not any(re.search(p, ui, re.M) for p in pats):
+        if not any(re.search(p, js_all, re.M) for p in pats):
             missing.append(n)
-    check("ui.py: усі data-act мають обробник (%d)" % len(names), not missing, missing[:5])
+    check("усі data-act мають обробник (%d)" % len(names), not missing, missing[:5])
 
     # CSP-політика
     m = re.search(r"_CSP_TEMPLATE = \((.*?)\n\)", gt, re.S)
