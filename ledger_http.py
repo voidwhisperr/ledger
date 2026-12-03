@@ -40,6 +40,22 @@ def _finite(o):
     return o
 
 
+def _path_under(path, prefix):
+    """True when path is the prefix itself or sits below it on a segment boundary.
+
+    Plain startswith() made /api/authentication look like /api/auth, and would
+    let any new route that merely shares a string prefix inherit a rule it was
+    never meant for.
+    """
+    if not prefix:
+        return False
+    if path == prefix:
+        return True
+    if prefix.endswith("/"):
+        return path.startswith(prefix)
+    return path.startswith(prefix + "/")
+
+
 class HttpMixin:
     def _cookie(self, name):
         raw = self.headers.get("Cookie") or ""
@@ -316,19 +332,32 @@ class HttpMixin:
 
 
     def _device_token(self):
-        """Підписаний токен пристрою (щоб не вводити пароль щоразу)."""
+        """Signed device token bound to a server-side device record.
+
+        Format: ts.device_id.signature, where the signature covers the device
+        version, the timestamp and the id. The id is registered in the secrets
+        file, so a single device can be revoked without logging everyone out.
+        """
         ts = str(int(time.time()))
         ver = _G()._device_version()
-        sig = hmac.new(_G()._csrf_key(), ("v1|" + ver + "|" + ts).encode("utf-8"), "sha256").hexdigest()[:24]
-        return ts + "." + sig
+        did = os.urandom(8).hex()
+        _G()._device_register(did)
+        sig = hmac.new(_G()._csrf_key(),
+                       ("v2|" + ver + "|" + ts + "|" + did).encode("utf-8"),
+                       "sha256").hexdigest()[:24]
+        return ts + "." + did + "." + sig
 
 
     def _device_ok_owner(self):
         c = (self._cookie("gt_device") or "").strip()
-        if not c or "." not in c:
+        parts = c.split(".")
+        if len(parts) != 3:
+            # Legacy two-part tokens carried no device identity and could not be
+            # revoked individually; they are no longer accepted (one-time
+            # re-login after the upgrade).
             return False
-        ts, _, sig = c.partition(".")
-        if not ts.isdigit():
+        ts, did, sig = parts
+        if not ts.isdigit() or not did:
             return False
         try:
             age = time.time() - int(ts)
@@ -336,8 +365,12 @@ class HttpMixin:
             return False
         if age < 0 or age > 90 * 86400:
             return False
-        want = hmac.new(_G()._csrf_key(), ("v1|" + _G()._device_version() + "|" + ts).encode("utf-8"), "sha256").hexdigest()[:24]
-        return hmac.compare_digest(sig, want)
+        want = hmac.new(_G()._csrf_key(),
+                        ("v2|" + _G()._device_version() + "|" + ts + "|" + did).encode("utf-8"),
+                        "sha256").hexdigest()[:24]
+        if not hmac.compare_digest(sig, want):
+            return False
+        return _G()._device_known(did)
 
 
     def _device_ok(self):
@@ -390,11 +423,11 @@ class HttpMixin:
             self._json({"ok": False, "error": "auth required"}, code=401)
             return False
         # auth/секрети/запис налаштувань/експорти/бекапи/команда/ліцензія/імпорт
-        if any(p.startswith(x) for x in _G()._ROLE_OWNER_ONLY):
+        if any(_path_under(p, x) for x in _G()._ROLE_OWNER_ONLY):
             self._json({"ok": False, "error": "owner only"}, code=403)
             return False
         # масове очищення/видалення — лише owner
-        if any(p.startswith(x) for x in _G()._ROLE_DESTRUCTIVE):
+        if any(_path_under(p, x) for x in _G()._ROLE_DESTRUCTIVE):
             self._json({"ok": False, "error": "owner only (destructive action)"},
                        code=403)
             return False
