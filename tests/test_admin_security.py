@@ -107,6 +107,13 @@ def prepare():
         src = os.path.join(REPO, mod)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(BASE, mod))
+    # модулі, винесені з моноліту (ledger_fx.py, ledger_http.py, ...)
+    for name in os.listdir(REPO):
+        if name.startswith("ledger_") and name.endswith(".py"):
+            shutil.copy2(os.path.join(REPO, name), os.path.join(BASE, name))
+    _assets = os.path.join(REPO, "assets")
+    if os.path.isdir(_assets):
+        shutil.copytree(_assets, os.path.join(BASE, "assets"), dirs_exist_ok=True)
     now = int(time.time())
     json.dump({"ts": now, "attempt": now, "ok": True},
               open(os.path.join(BASE, ".gt_sup_ts.json"), "w"))

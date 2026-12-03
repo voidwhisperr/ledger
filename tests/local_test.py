@@ -62,6 +62,14 @@ def prepare():
         _src = os.path.join(src_dir, mod)
         if os.path.exists(_src):
             shutil.copy2(_src, os.path.join(BASE, mod))
+    # модулі, винесені з моноліту (ledger_fx.py, ledger_http.py, ...)
+    for name in os.listdir(src_dir):
+        if name.startswith("ledger_") and name.endswith(".py"):
+            shutil.copy2(os.path.join(src_dir, name), os.path.join(BASE, name))
+    # UI тепер в assets/web/*: без цієї теки ui.py не знайде шаблон
+    _assets = os.path.join(src_dir, "assets")
+    if os.path.isdir(_assets):
+        shutil.copytree(_assets, os.path.join(BASE, "assets"), dirs_exist_ok=True)
     now = int(time.time())
     # ізоляція: свіжа мітка оновлення постачальників => жодного скрейпінгу
     json.dump({"ts": now, "attempt": now, "ok": True},
@@ -580,4 +588,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

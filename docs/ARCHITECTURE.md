@@ -6,54 +6,53 @@
 
 | Шлях | Призначення |
 |---|---|
-| `assets/web/index.html` | розмітка дашборда (1 332 рядки) |
-| `assets/web/app.css` | стилі (566) |
-| `assets/web/app-10-core.js` … `app-95-calc.js` | 10 модулів UI за секціями (найбільший ~1 456) |
+| `assets/web/index.html` | розмітка дашборда |
+| `assets/web/app.css` | стилі |
+| `assets/web/app-10-core.js` … `app-95-calc.js` | 10 модулів UI за секціями |
 | `assets/web/i18n.js` | переклади |
 | `assets/web/registry.js` | реєстр `data-act` (генерується `scripts/csp/gen_registry.py`) |
 | `assets/web/dispatcher.js` | делегування подій (CSP, без inline `on*`) |
 | `ui.py` | тонкий рендерер: плейсхолдери, мова, бренд-іконка (39 рядків) |
 
-Порядок підключення: config (nonce) → dispatcher → app-10…95 → i18n → registry.
-
 ## Бекенд
 
-| Модуль | Що всередині | Тести |
+| Модуль | Що всередині | Рядків |
 |---|---|---|
-| `game_tracker.py` | HTTP-сервер, `Handler` (маршрути), стан застосунку, `main()` | `tests/test_all_smoke.py` (35) |
-| `ledger_fx.py` | курси USD→UAH (НБУ), €/₽→USD, кеш у налаштуваннях | `tests/test_fx_module.py` (11) |
-| `ledger_mailparse.py` | HTML→текст, класифікація листів, поля замовлення | `tests/test_mailparse.py` (11) |
-| `ledger_reports.py` | валідація записів, CSV, місячні звіти | `tests/test_reports_module.py` (13) |
-| `ledger_backup.py` | zip-бекапи, шифрування, перевірка, імпорт | покрито API-смоуком |
-| `ledger_telegram.py` | Telegram-сповіщення, форматування листів | покрито API-смоуком |
-| `ledger_provision.py` | хостинг клієнтів: provisioning, бекапи, моніторинг | покрито API-смоуком |
-| `platforms.py`, `taobao*.py`, `remote_proxy.py`, `license*.py` | інтеграції | окремі тести |
+| `game_tracker.py` | стан застосунку, `Handler` (66: `do_GET`/`do_POST`), `main()`, Gmail, постачальники | ~5 900 |
+| `ledger_api_get.py` | `GetRoutes` — GET-маршрути | 859 |
+| `ledger_api_post.py` | `PostRoutes` — POST-маршрути | 1 576 |
+| `ledger_http.py` | `HttpMixin` — send/json, CSRF, сесії, ролі, admin, recovery | 710 |
+| `ledger_reports.py` | валідація записів, CSV, місячні звіти | 705 |
+| `ledger_provision.py` | хостинг клієнтів | 329 |
+| `ledger_backup.py` | zip-бекапи, шифрування, імпорт | 238 |
+| `ledger_fx.py` · `ledger_mailparse.py` · `ledger_telegram.py` | курси · розбір листів · Telegram | 136 · 144 · 133 |
+| `platforms.py`, `taobao*.py`, `remote_proxy.py`, `license*.py` | інтеграції | — |
 
 ### Як влаштований поділ
 
-Витягнуті модулі не тягнуть за собою весь стан. `game_tracker.py` у кінці
-викликає:
+**Функції** виносяться як є: `scripts/split_module.py` переносить тіла дослівно,
+а потрібні глобальні імена підставляє `bind(globals(), [...])` (список
+генерується статичним аналізом; у модулі є `None`-плейсхолдери, щоб ruff
+не сварився).
+
+**Методи Handler** виносяться як mixin-класи: `scripts/split_methods.py`
+переносить метод дослівно, а кожне глобальне ім'я замінює на `_G().name`
+(`_G()` повертає `sys.modules["game_tracker"]` або `__main__`) — тому
+mixin завжди бачить **актуальний** стан, а не копію на момент імпорту.
+Записи в глобали (`AUTH_HASH` тощо) перетворюються на `setattr(_G(), ...)`.
+Після переносу текст методу перевіряється зворотною трансформацією: він
+мусить бути **побайтово** ідентичний оригіналу.
 
 ```python
-import ledger_reports
-ledger_reports.bind(globals(), ["SETTINGS_FILE", "_read_json", ...])
+class Handler(PostRoutes, GetRoutes, HttpMixin, http.server.BaseHTTPRequestHandler):
+    ...
 ```
 
-`bind()` підставляє у namespace модуля лише ті глобальні імена, які реально
-використовує переміщений код (список згенеровано статичним аналізом). Тіла
-функцій перенесені дослівно, тому поведінка не змінюється; список імен видно
-у `game_tracker.py` біля `def main():`.
+## Що ще можна винести (не обов'язково)
 
-Новий модуль додається так: `python scripts/split_module.py --module ledger_x.py
---names a,b,c`, потім перевірки (`ruff`, `py_compile`, смоук).
-
-## Що ще лишилось (наступні кроки)
-
-1. **`Handler` (≈3 150 рядків)** — розбити на mixin-модулі (`ledger_http.py`,
-   `ledger_auth.py`, `ledger_api_get.py`, `ledger_api_post.py`). Перед цим треба
-   винести стан авторизації (`AUTH_HASH`/`AUTH_PASS`/`AUTH_MODE`) в окремий
-   модуль, бо маршрути змінюють його, а перевірки читають.
-2. **Auth/2FA/сесії** — `_recovery_*`, `_totp_*`, `_team_*`, `_csrf_*` у
-   `ledger_auth.py` (після кроку 1).
-3. **Дрібні хелпери** — `_dpapi_*`, `_lan_ips`, `_sitemap_*` у `ledger_net.py`.
-4. Розширити CI: ESLint для `assets/web/*.js`, coverage для модулів.
+1. Gmail (`check_gmail` 121 рядок + `_gmail_*`) → `ledger_gmail.py`.
+2. Постачальники (`fetch_supplier` 143, `_refresh_suppliers*`,
+   `_build_compare_index`) → `ledger_suppliers.py` (мають `global _supplier_cache`).
+3. Auth-стан (`AUTH_HASH`/`AUTH_PASS`/`AUTH_MODE`) → `ledger_auth_state.py`,
+   щоб прибрати `_G().AUTH_*` зовсім.
+4. `main()` (182) — винести в окремий запускач.

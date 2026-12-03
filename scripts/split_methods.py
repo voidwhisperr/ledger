@@ -95,6 +95,8 @@ def rewrite_globals(raw_method, global_names, import_names):
             for y in ast.walk(node.target):
                 if isinstance(y, ast.Name):
                     locals_.add(y.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node is not method:
+            locals_.add(node.name)
 
     locals_ -= func_globals
 

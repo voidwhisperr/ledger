@@ -905,26 +905,26 @@ class PostRoutes:
                     return ""
                 for i, row in enumerate(rows, start=2):
                     try:
-                        d_ = _G().pick(row, "date").replace(".", "-").replace("/", "-")
+                        d_ = pick(row, "date").replace(".", "-").replace("/", "-")
                         parts = [x for x in d_.split("-") if x]
                         if len(parts) == 3 and len(parts[0]) <= 2:
                             d_ = "%s-%02d-%02d" % (parts[2], int(parts[1]), int(parts[0]))
                         if not _G()._is_date(d_):
                             skipped += 1
                             continue
-                        buy = float(str(_G().pick(row, "buy")).replace(",", ".").replace("$", "") or 0)
-                        sell = float(str(_G().pick(row, "sell")).replace(",", ".").replace("$", "") or 0)
+                        buy = float(str(pick(row, "buy")).replace(",", ".").replace("$", "") or 0)
+                        sell = float(str(pick(row, "sell")).replace(",", ".").replace("$", "") or 0)
                         if sell <= 0 and buy <= 0:
                             skipped += 1
                             continue
-                        plat_raw = _G().pick(row, "platform").lower()
+                        plat_raw = pick(row, "platform").lower()
                         plat = ("zeusx" if "zeus" in plat_raw else
                                 "funpay" if "fun" in plat_raw else
                                 "eldorado" if "eld" in plat_raw or "ель" in plat_raw else "other")
                         src_name = {"zeusx": "ZeusX", "funpay": "FunPay",
                                     "eldorado": "Eldorado", "other": "Інше"}[plat]
                         fee_pct = None
-                        fee_raw = _G().pick(row, "feePct").replace("%", "").replace(",", ".").strip()
+                        fee_raw = pick(row, "feePct").replace("%", "").replace(",", ".").strip()
                         if fee_raw:
                             try:
                                 fee_pct = float(fee_raw)
@@ -933,7 +933,7 @@ class PostRoutes:
                                 fee_pct = max(0.0, min(1.0, fee_pct))
                             except ValueError:
                                 fee_pct = None
-                        after_raw = _G().pick(row, "afterFee").replace(",", ".").replace("$", "").strip()
+                        after_raw = pick(row, "afterFee").replace(",", ".").replace("$", "").strip()
                         after_fee = None
                         if after_raw:
                             try:
@@ -943,7 +943,7 @@ class PostRoutes:
                         if fee_pct is None and after_fee is None:
                             fee_pct = _G().PLATFORM_FEES.get(plat, 0.0)
                         cur.append({"id": int(time.time() * 1000) + i, "date": d_,
-                                    "title": _G().pick(row, "title")[:120] or "—",
+                                    "title": pick(row, "title")[:120] or "—",
                                     "src": plat, "srcName": src_name, "qty": 1,
                                     "platform": plat, "buy": buy, "sell": sell,
                                     **({"feePct": round(fee_pct, 6)} if fee_pct is not None else {}),

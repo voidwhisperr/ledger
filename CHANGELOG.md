@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.66.72 — Handler розбито на mixin-модулі; game_tracker 10 512 → 5 933 рядків
+- `ledger_api_get.py` (**GetRoutes**, 859) — усі GET-маршрути.
+- `ledger_api_post.py` (**PostRoutes**, 1 576) — усі POST-маршрути.
+- `ledger_http.py` (**HttpMixin**, 710) — `_send`/`_json`/`send_error`, CSRF, сесії,
+  ролі, rate-limit, admin actions, recovery, `do_HEAD`.
+- `Handler` у `game_tracker.py`: **66 рядків** (атрибути + `do_GET`/`do_POST`).
+- Глобальні імена в mixin-ах читаються «живо» через `_G()` (`sys.modules`), а записи
+  `AUTH_*` — через `setattr(_G(), ...)`: єдине джерело стану авторизації лишилось
+  у game_tracker (жодних застарілих копій пароля/режиму).
+- `scripts/split_methods.py` — перенос методів у mixin із трансформацією глобалів;
+  усі 34 перенесені методи звірено **побайтово** після зворотної трансформації.
+- Тести, що працюють на тимчасовій копії (`test_admin_security`, `local_test`,
+  `verify_auth`), тепер копіюють `ledger_*.py` та `assets/` — інакше нові
+  модулі/шаблон не знаходились.
+- Перевірено: admin security **77/77**, local **14/14**, API **35/35**, actions **20/20**,
+  login **10/10**, funpay **10/10**, fx **19/19**, price **15/15**, icons **21/21**.
+
 ## v1.66.71 — game_tracker: звіти, бекапи, Telegram, provisioning у модулях
 - `ledger_reports.py` — валідація записів (`_clean_pl`, `_clean_ed`, `_clean_team`,
   `_clean_cashflow`, `_inv_clean`, `_clean_settings_import`), CSV (`_csv_cell`,
