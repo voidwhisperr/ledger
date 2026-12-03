@@ -251,12 +251,56 @@ def _revoke_sessions(extra=None):
         except (TypeError, ValueError):
             ver = 1
         key = os.urandom(32).hex()
-        upd = {"device_version": ver, "session_key": key}
+        # device_ids is the per-device registry: clearing it together with the
+        # version bump means every previously issued gt_device cookie dies.
+        upd = {"device_version": ver, "session_key": key, "device_ids": []}
         if extra:
             upd.update(extra)
         _G()._save_secrets(upd)
         _G()._SESSION_KEY_CACHE = key
         return key
+
+
+def _device_ids():
+    """Active device records (id + issued ts), pruned to the 90-day window."""
+    sec = _G()._read_json(_G().SECRETS_FILE, {}) or {}
+    now = int(time.time())
+    out = []
+    for rec in (sec.get("device_ids") or []):
+        if not isinstance(rec, dict):
+            continue
+        did = str(rec.get("id") or "")
+        try:
+            ts = int(rec.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        if did and 0 <= now - ts <= 90 * 86400:
+            out.append({"id": did, "ts": ts})
+    return out
+
+
+def _device_register(did):
+    """Remember a freshly issued device id so it can be revoked individually."""
+    did = str(did or "")
+    if not did:
+        return False
+    with _G()._WRITE_LOCK:
+        recs = [d for d in _device_ids() if d["id"] != did][-49:]
+        recs.append({"id": did, "ts": int(time.time())})
+        _G()._save_secrets({"device_ids": recs})
+    return True
+
+
+def _device_known(did):
+    did = str(did or "")
+    return bool(did) and any(d["id"] == did for d in _device_ids())
+
+
+def _device_forget(did=None):
+    """Drop one device id, or every one of them when did is None."""
+    with _G()._WRITE_LOCK:
+        keep = [] if did is None else [d for d in _device_ids() if d["id"] != str(did)]
+        _G()._save_secrets({"device_ids": keep})
 
 
 def _team_load():
