@@ -96,6 +96,8 @@ def rewrite_globals(raw_method, global_names, import_names):
                 if isinstance(y, ast.Name):
                     locals_.add(y.id)
 
+    locals_ -= func_globals
+
     edits = []
     for node in ast.walk(method):
         if not isinstance(node, ast.Name):
@@ -146,7 +148,7 @@ def main():
 
     module_names = set()
     import_names = set()
-    for n in tree.body:
+    for n in ast.walk(tree):
         if isinstance(n, (ast.Import, ast.ImportFrom)):
             for a in n.names:
                 nm = (a.asname or a.name).split(".")[0]
