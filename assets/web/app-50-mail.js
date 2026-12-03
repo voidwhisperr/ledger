@@ -248,7 +248,7 @@ async function syncPLToServer(){
     });
     const result = await resp.json().catch(()=>({}));
     if(resp.ok && result.ok){
-      _plRev = res.rev || _plRev;
+      _plRev = result.rev || _plRev;
     _plDirty = false;
       renderPurchases();
       toast(t('deal.synced').replace('%s', purchases.length));

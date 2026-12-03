@@ -353,6 +353,7 @@ let _plDirty = false;      // локальні зміни ще не на сер�
 let _plRetry = null;
 async function savePL(){
   _plSaving++;
+  let res = null;                 // потрібен у catch: інакше ReferenceError
   try{
     const r = await fetch('/api/pl/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({purchases, rev:_plRev, force: purchases.length === 0})});

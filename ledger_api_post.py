@@ -405,9 +405,11 @@ class PostRoutes:
             if not self._step_up_ok(body, otp_key="code"):
                 self._json({"ok": False, "error_code": "step_up_required",
                             "error": "Current password and 2FA code required"}, code=403); return
-            if not _G()._totp_enabled() or not _G()._totp_verify(body.get("code")):
+            # код уже перевірено в _step_up_ok(); повторний _totp_verify()
+            # відхиляв його як replay (st <= used) у тому ж 30-секундному вікні
+            if not _G()._totp_enabled():
                 self._json({"ok": False, "error_code": "invalid_otp",
-                            "error": "Invalid 2FA code"}, code=401)
+                            "error": "2FA is not enabled"}, code=401)
                 return
             codes = _G()._recovery_generate()
             _G()._audit("2fa.recovery")
@@ -417,10 +419,7 @@ class PostRoutes:
             if not self._step_up_ok(body, otp_key="code"):
                 self._json({"ok": False, "error_code": "step_up_required",
                             "error": "Current password and 2FA code required"}, code=403); return
-            if _G()._totp_enabled() and not _G()._totp_verify(body.get("code")):
-                self._json({"ok": False, "error_code": "invalid_otp",
-                            "error": "Invalid 2FA code"}, code=401)
-                return
+            # код уже перевірено в _step_up_ok() (повторна перевірка = replay)
             _G()._save_secrets({"totp_secret": "", "totp_enabled": False, "totp_pending": "", "totp_recovery": []})
             _G()._audit("2fa.disabled")
             self._json({"ok": True, "enabled": False})
@@ -602,6 +601,7 @@ class PostRoutes:
             return
         if self.path == "/api/settings/save":
             try:
+                _vault_changed = False
                 _SENSITIVE = ("cloud_dir", "https_cert", "https_key", "data_dir", "backup_dir", "license_private")
                 if self._role() != "owner" and any(k in body for k in _SENSITIVE):
                     self._json({"ok": False, "error": "лише власник може змінювати шляхи/сертифікати"}, code=403)
@@ -632,7 +632,7 @@ class PostRoutes:
                     if "vault_enabled" in body:
                         _want_vault = bool(body.get("vault_enabled"))
                         st["vault_enabled"] = bool(_want_vault and _G()._vault_available())
-                        setattr(_G(), "_vault_changed", True)
+                        _vault_changed = True
                     if "currency" in body:
                         _c = str(body.get("currency") or "USD").upper()[:3]
                         if _c.isalpha():
@@ -708,7 +708,10 @@ class PostRoutes:
                                 continue
                             q = str(item.get("q") or "").strip()[:80]
                             try:
-                                mx = round(float(item.get("max") or 0), 2)
+                                mx = float(item.get("max") or 0)
+                                if not math.isfinite(mx):
+                                    continue
+                                mx = round(mx, 2)
                             except (TypeError, ValueError):
                                 continue
                             if q and mx > 0:
@@ -739,7 +742,7 @@ class PostRoutes:
                                 return
                         st["cloud_dir"] = _cd
                     _G()._atomic_dump(_G().SETTINGS_FILE, st)
-                    if globals().pop("_vault_changed", False):
+                    if _vault_changed:
                         try:
                             _G()._inv_load()
                             _G()._inv_save()
@@ -893,10 +896,15 @@ class PostRoutes:
             try:
                 import csv as _csv, io as _io
                 raw = str(body.get("csv") or "")
+                if raw.startswith("\ufeff"):
+                    raw = raw[1:]
                 if not raw.strip():
                     self._json({"ok": False, "error": "порожній файл"}, code=400)
                     return
-                rows = list(_csv.DictReader(_io.StringIO(raw)))
+                # власні експорти Ledger: UTF-8 BOM + ';'; приймаємо і ','
+                _head = raw.splitlines()[0] if raw.splitlines() else ""
+                _delim = ";" if _head.count(";") >= _head.count(",") else ","
+                rows = list(_csv.DictReader(_io.StringIO(raw), delimiter=_delim))
                 cur = _G()._read_json(_G().PL_FILE, []) or []
                 added, skipped, errs = 0, 0, []
                 alias = {"date": ("date", "дата", "день"),
@@ -1194,12 +1202,13 @@ class PostRoutes:
                     for k in ("account", "sold_at", "sale_id"):
                         if not rec.get(k) and prev.get(k):
                             rec[k] = prev.get(k)
-                # порожній POST не має стирати склад у manager'а (як у P&L).
-                if not data and self._role() != "owner":
+                # manager не може «зменшити» склад одним запитом: раніше
+                # достатньо було одного фіктивного запису, щоб стерти до 5000
+                if self._role() != "owner":
                     old_items = _G()._read_json(_G().INVENTORY_FILE, []) or []
-                    if isinstance(old_items, list) and old_items:
+                    if isinstance(old_items, list) and len(data) < len(old_items):
                         self._json({"ok": False, "error":
-                                    "очищення складу — лише owner"}, code=403)
+                                    "видалення записів складу — лише owner"}, code=403)
                         return
                 with _G()._inv_lock:
                     _G()._inventory.clear()
@@ -1215,7 +1224,10 @@ class PostRoutes:
         if self.path == "/api/cashflow/add":
             try:
                 try:
-                    amount = round(float(body.get("amount") or 0), 2)
+                    amount = float(body.get("amount") or 0)
+                    if not math.isfinite(amount):
+                        raise ValueError("non-finite amount")
+                    amount = round(amount, 2)
                 except (TypeError, ValueError):
                     amount = 0
                 if amount <= 0:
@@ -1543,7 +1555,7 @@ class PostRoutes:
                         and len(data) < max(1, len(_old_pl) // 2)):
                     self._json({"ok": False, "error": "масове видалення угод — лише власник"}, code=403)
                     return
-                _G()._snapshot_before_save(_G().PL_FILE, "gt_pl")
+                _G()._snapshot_before_save(_G().PL_FILE, "pl")
                 _G()._atomic_dump(_G().PL_FILE, data)
                 _G()._audit("deals.save", count=len(data))
                 self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().PL_FILE)})
@@ -1578,7 +1590,7 @@ class PostRoutes:
                         and len(data) < max(1, len(_old_ed) // 2)):
                     self._json({"ok": False, "error": "масове видалення продажів — лише власник"}, code=403)
                     return
-                _G()._snapshot_before_save(_G().ED_FILE, "gt_eldorado")
+                _G()._snapshot_before_save(_G().ED_FILE, "ed")
                 _G()._atomic_dump(_G().ED_FILE, data)
                 _G()._audit("eldorado.save", count=len(data))
                 self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().ED_FILE)})

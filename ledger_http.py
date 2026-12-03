@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Методи HTTP-обробника. Витягнуто з game_tracker.py."""
 import sys
+import posixpath
 import os, sys, json, time, threading, urllib.request, urllib.parse, shutil, datetime
 import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
@@ -25,6 +26,18 @@ def _G():
         if f.endswith("game_tracker.py"):
             return m
     return mod
+
+
+def _finite(o):
+    """Прибирає NaN/±Infinity: json.dumps(allow_nan=False) інакше падає,
+    а браузерний JSON.parse не читає такі літерали."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else 0.0
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    return o
 
 
 class HttpMixin:
@@ -340,6 +353,11 @@ class HttpMixin:
     def _role(self):
         if _G().AUTH_MODE == "off":
             return "owner"
+        if _G().AUTH_MODE == "cloudflare":
+            # _require_auth() уже перевірив Cf-Access-* + X-Origin-Secret
+            # (GT_ORIGIN_SECRET); після цього запит — власник, інакше режим
+            # Cloudflare Access завжди падав на _role_gate() з 401.
+            return "owner"
         if self._device_ok_owner() or self._auth_ok():
             return "owner"
         m = self._member()
@@ -515,7 +533,7 @@ class HttpMixin:
                 or self.path.split("?")[0] in ("/docs/cookie-block-ua.html",
                                                   "/docs/cookie-block-ru.html",
                                                   "/docs/cookie-block.png", "/docs/DEMO.html")
-                or self.path.split("?")[0].startswith("/docs/demo/")
+                or posixpath.normpath(self.path.split("?")[0]).startswith("/docs/demo/")
                 or self.path.split("?")[0].startswith("/app-icon")
                 or self.path.split("?")[0] in ("/manifest.json", "/favicon.ico", "/favicon-32.png")
                 or self.path.split("?")[0].lstrip("/") in _G()._ICON_ALIASES
@@ -787,10 +805,17 @@ class HttpMixin:
                 self.send_header(k, v)
             if self._is_https():
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
-            for k, v in (extra or {}).items():
-                if "\r" in str(v) or "\n" in str(v) or "\r" in str(k) or "\n" in str(k):
-                    continue
-                self.send_header(k, v)
+            for k, vals in (extra or {}).items():
+                # кілька Set-Cookie (logout чистить gt_device і gt_member) — це
+                # список, і кожен елемент треба відправити окремим заголовком:
+                # send_header(k, list) робив один битий рядок "['...', '...']".
+                items = vals if isinstance(vals, (list, tuple)) else [vals]
+                for v in items:
+                    if "\r" in str(v) or "\n" in str(v) or "\r" in str(k) or "\n" in str(k):
+                        continue
+                    if str(k).lower() == "set-cookie" and self._is_https() and "; secure" not in str(v).lower():
+                        v = str(v) + "; Secure"
+                    self.send_header(k, v)
             self.end_headers()
             if data and not getattr(self, "_head_only", False):
                 self.wfile.write(data)
@@ -840,7 +865,10 @@ class HttpMixin:
     def _json(self, obj, code=200, extra=None):
         """JSON + gzip + ETag: 970 КБ відповіді стискаються в ~8 разів,
         а повторні запити без змін отримують 304."""
-        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        try:
+            raw = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except ValueError:
+            raw = json.dumps(_finite(obj), ensure_ascii=False, allow_nan=False).encode("utf-8")
         etag = '"' + hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:20] + '"'
         inm = (self.headers.get("If-None-Match") or "").strip()
         if code == 200 and inm and etag in [t.strip() for t in inm.split(",")]:

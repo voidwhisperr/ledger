@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.66.75 — P0 з ревізії Gemini: 2FA, logout, cloudflare, vault, статистика, валюти, NaN
+- **2FA (CRIT-01):** прибрано повторний `_totp_verify()` після `_step_up_ok()` у
+  `/api/2fa/disable` і `/api/2fa/recovery` (код відхилявся як replay у тому ж вікні).
+- **Logout (CRIT-02):** `_send()` тепер розгортає list/tuple значень у окремі заголовки
+  (`Set-Cookie` більше не один битий рядок) і додає `; Secure` на HTTPS.
+- **Cloudflare Access (CRIT-03):** GET-шлюз більше не відсікає режим до `_require_auth()`,
+  а `_role()` повертає owner після перевірки `X-Origin-Secret`.
+- **Vault (CRIT-04):** локальний прапорець замість `globals().pop("_vault_changed")` —
+  увімкнення шифрування реально мігрує пароли складу.
+- **Статистика (CRIT-05):** прибрано повторний цикл по `edSales` у `platformStats`
+  (Eldorado більше не ×2; `recs` уже містить `edAsPL()`).
+- **Валюти (CRIT-06):** `_maybe_auto_add_order()` конвертує €/₽→USD через
+  `_usd_per_unit()` (1000 ₽ більше не = $1000); `mailDraft()` конвертує суму
+  замовлення у USD, `invSell()` більше не лишає локальну валюту; `/api/settings`
+  віддає `fx`-курси.
+- **ReferenceError (CRIT-07):** `let res` перед `try` у `savePL()`/`saveED()`;
+  `syncPLToServer()` звертається до `result.rev`.
+- **Провіжинінг/Docker (CRIT-08):** `ledger_api_post/get/http` у списку копіювання; Dockerfile
+  копіює всі `*.py` і ставить `requirements.txt` (cryptography, qrcode, Pillow).
+- **Сніпшоти (CRIT-09):** теги `_SNAP_TAGS` без префікса `snap_`, прямі виклики
+  `"pl"`/`"ed"` — авто-сніпшоти знову відновлюються.
+- **NaN/Infinity (CRIT-10):** `_atomic_dump` і `_json` пишуть з `allow_nan=False` та
+  санитайзером; `_inv_clean`, `/api/cashflow/add`, `price_targets` валідують скінченність.
+- **RBAC (HIGH-03):** manager не може зменшити склад одним збереженням; `/api/rate/refresh` —
+  owner-only; `/join` споживає інвайт під `_WRITE_LOCK` (без дублів учасників);
+  `/docs/demo/..` нормалізується до realpath.
+- **Інше:** `_atomic_write` ставить 0o600; `_fee_pct_of(1.0)` = 100% (не 1%);
+  CSV-імпорт знімає BOM і приймає `;`; `_lots_csv` бере живий `_supplier_cache`;
+  повідомлення про пароль бекапу — «мін. 8»; `build_release.ps1` `Replace('\','/')`;
+  `check_i18n_duplicates.py` сканує `assets/web/app-20-lang.js`.
+- Перевірено: API 35/35, admin 77/77, local 132/132, CSP-смоук, actions 20/20,
+  login 10/10, mail 19/19, price 15/15, icons 21/21.
+
 ## v1.66.74 — виправлення з повного аудиту UI/API (саб-агенти)
 - **P&L: пошук/фільтр скидають пагінацію.** Раніше після звуження списку на стор. 2+
   показувалось «Записів не знайдено» і пагінація ховалась — знайдений запис був

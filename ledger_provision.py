@@ -42,6 +42,7 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
     src = str(_BASE_DIR)
     for f in ("game_tracker.py", "ui.py", "license.py", "platforms.py",
               "ledger_fx.py", "ledger_mailparse.py", "ledger_reports.py",
+              "ledger_api_post.py", "ledger_api_get.py", "ledger_http.py",
               "ledger_backup.py", "ledger_telegram.py", "ledger_provision.py",
               "ledger_gmail.py", "ledger_suppliers.py", "ledger_auth.py",
               "ledger_main.py", "ledger_net.py",

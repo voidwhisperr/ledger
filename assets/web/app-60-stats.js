@@ -426,14 +426,8 @@ function renderStats(){
       addP(p.srcName || p.src || '—', Number(p.sell||0), fee, Number(p.expenses||0),
            (Number(p.afterFee)||0) - Number(p.expenses||0));
     });
-    if(!platform || platform==='eldorado'){
-      edSales.filter(s=>{
-        const d=(s.date||'').slice(0,7);
-        if(period==='month' && d!==moStart) return false;
-        if(period.startsWith('m:') && d!==period.slice(2)) return false;
-        return true;
-      }).forEach(s=>addP('Eldorado', Number(s.price||0), Number(s.fee||0), 0, Number(s.profit||0)));
-    }
+    // ELDORADO вже є в recs через edAsPL(): повторний цикл по edSales
+    // подвоював усі показники Eldorado (угоди, виторг, комісію, прибуток).
     const rows = Object.entries(pm).map(([name,a])=>({name,...a,
       margin: a.rev>0 ? a.net/a.rev*100 : 0
     })).sort((a,b)=>b.net-a.net);

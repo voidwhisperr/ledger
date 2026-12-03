@@ -202,7 +202,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.74"
+APP_VERSION = "1.66.75"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -337,6 +337,10 @@ def _atomic_write(path, text):
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
+            try:
+                os.chmod(tmp, 0o600)      # секрети/дані не мають бути 0o644
+            except OSError:
+                pass
             os.replace(tmp, path)
         finally:
             try:
@@ -395,16 +399,31 @@ def _snapshot_before_save(path, tag):
 _SNAP_TAGS = None
 
 
+def _json_finite(o):
+    """NaN/±Infinity -> 0.0: json.dumps(allow_nan=False) інакше падає, а
+    браузерний JSON.parse не читає такі літерали (один NaN ламав вкладку)."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else 0.0
+    if isinstance(o, dict):
+        return {k: _json_finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_json_finite(v) for v in o]
+    return o
+
+
 def _atomic_dump(path, obj):
     global _SNAP_TAGS
     if _SNAP_TAGS is None:
-        _SNAP_TAGS = {PL_FILE: "snap_pl", ED_FILE: "snap_ed",
-                      INVENTORY_FILE: "snap_inv", SETTINGS_FILE: "snap_settings",
-                      MAIL_QUEUE_FILE: "snap_mail"}
+        # теги БЕЗ префікса "snap_": _snapshot_before_save() сам додає "snap_",
+        # інакше виходило snap_snap_pl_*, які не відновлювались
+        _SNAP_TAGS = {PL_FILE: "pl", ED_FILE: "ed",
+                      INVENTORY_FILE: "inv", SETTINGS_FILE: "settings",
+                      MAIL_QUEUE_FILE: "mail"}
     _tag = _SNAP_TAGS.get(path)
     if _tag:
         _snapshot_before_save(path, _tag)
-    _atomic_write(path, json.dumps(obj, ensure_ascii=False, indent=2))
+    _atomic_write(path, json.dumps(_json_finite(obj), ensure_ascii=False,
+                                    indent=2, allow_nan=False))
 
 def _audit(event, **detail):
     """Журнал дій: останні 500 подій, без секретів і паролів."""
@@ -3048,7 +3067,7 @@ ENC_MAGIC = b"LEDGER-ENC-1\n"
 
 def _encrypt_backup(raw, password):
     if len(str(password or "")) < 8:
-        raise ValueError("пароль закороткий (мін. 4)")
+        raise ValueError("пароль закороткий (мін. 8)")
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -3584,6 +3603,7 @@ _ROLE_OWNER_ONLY = (
     "/api/tg", "/api/tokens", "/api/team", "/api/license", "/api/backup",
     "/api/https", "/api/online", "/api/tunnel", "/api/diag", "/api/audit",
     "/api/import", "/api/export", "/api/lots/export", "/api/report/export",
+    "/api/rate",
     "/api/demo", "/api/suppliers", "/api/taobao", "/api/inventory/secret",
     "/admin", "/hosting",
 )
@@ -4592,6 +4612,17 @@ def _maybe_auto_add_order(item):
             price = 0.0
         if price <= 0:
             return False
+        # замовлення FunPay/ZeusX можуть бути в EUR/RUB: у трекер пишемо USD
+        _cur = str(item.get('currency') or 'USD').upper()[:3]
+        if _cur not in ('', 'USD'):
+            try:
+                _rate = _usd_per_unit(_cur)
+            except Exception:
+                _rate = 0.0
+            if _rate > 0:
+                price = round(price * _rate, 2)
+            else:
+                return False      # невідомий курс: не пишемо чужу суму як USD
         platform = str(item.get('platform') or '')
         today = datetime.date.today().isoformat()
         title = str(item.get('game') or item.get('subject') or platform or 'Продаж')[:200]

@@ -243,7 +243,7 @@ $sums = @()
 foreach ($f in ($artifacts | Sort-Object FullName)) {
   $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
   $rel = $f.FullName.Substring($OutDir.Length).TrimStart([char]92, [char]47)
-  $sums += ("{0}  {1}" -f $h, $rel.Replace('', '/'))
+  $sums += ("{0}  {1}" -f $h, $rel.Replace('\', '/'))
 }
 $sumsPath = Join-Path $OutDir "SHA256SUMS.txt"
 Set-Content -LiteralPath $sumsPath -Value $sums -Encoding ascii

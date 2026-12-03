@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 import zipfile
 
@@ -37,7 +38,6 @@ _read_json = None
 _supplier_cache = None
 _taobao = None
 _vault_available = None
-io = None
 
 def bind(ns, names):
     """Підставляє глобальні імена game_tracker.py у namespace цього модуля."""
@@ -136,7 +136,7 @@ def _fee_pct_of(rec, default=None):
     if raw not in (None, ""):
         try:
             v = float(raw)
-            if v >= 1.0 and v <= 100.0:
+            if v > 1.0 and v <= 100.0:      # 1.0 = 100%, як у JS (> 1 — відсотки)
                 v /= 100.0
             if 0.0 <= v <= 1.0:
                 return v
@@ -484,9 +484,12 @@ def _inv_clean(items):
         if not title:
             raise ValueError(f"запис #{i + 1}: порожня назва")
         try:
-            cost = round(float(r.get("cost") or 0), 2)
+            cost = float(r.get("cost") or 0)
         except (TypeError, ValueError):
             raise ValueError(f"запис #{i + 1}: собівартість не число")
+        if not math.isfinite(cost):
+            raise ValueError(f"запис #{i + 1}: собівартість не скінченна")
+        cost = round(cost, 2)
         if cost < 0 or cost > 1e6:
             raise ValueError(f"запис #{i + 1}: собівартість поза межами")
         status = str(r.get("status") or "in_stock")
@@ -534,7 +537,15 @@ def _lots_csv(markup=30.0, source="inventory", limit=50, game=""):
                 "url": "",
             })
     elif source == "suppliers":
-        for p in (_supplier_cache or []):
+        # _supplier_cache переприсвоюється в ledger_suppliers.py: беремо ЖИВЕ
+        # значення з game_tracker, інакше копія назавжди лишається порожньою
+        _sc = None
+        try:
+            _mod = sys.modules.get("game_tracker") or sys.modules.get("__main__")
+            _sc = getattr(_mod, "_supplier_cache", None) if _mod else None
+        except Exception:
+            _sc = None
+        for p in (_sc or []):
             if p.get("gone"):
                 continue
             title = str(p.get("title") or "")

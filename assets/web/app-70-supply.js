@@ -36,6 +36,7 @@ function suggestEdBuy(){
 
 async function saveED(){
   _edSaving++; _edTouched = Date.now();
+  let res = null;                 // потрібен у catch: інакше ReferenceError
   try{
     const r = await fetch('/api/eldorado/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({sales:edSales, rev:_edRev, force: edSales.length === 0})});

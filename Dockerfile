@@ -1,12 +1,14 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY game_tracker.py ui.py license.py platforms.py taobao.py taobao_core.py taobao_collector.py remote_proxy.py /app/
+COPY *.py /app/
+COPY requirements.txt /app/requirements.txt
 COPY assets /app/assets
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tzdata ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir -r /app/requirements.txt
 
 ENV GT_BIND=0.0.0.0 \
     GT_PORT=8766 \

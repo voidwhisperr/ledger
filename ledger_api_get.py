@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Методи HTTP-обробника. Витягнуто з game_tracker.py."""
 import sys
+import posixpath
 import os, sys, json, time, threading, urllib.request, urllib.parse, shutil, datetime
 import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
@@ -91,7 +92,7 @@ class GetRoutes:
               or p == "/pricing"
               or p in ("/docs/cookie-block-ua.html", "/docs/cookie-block-ru.html",
                        "/docs/cookie-block.png", "/docs/DEMO.html")
-              or p.startswith("/docs/demo/")
+              or posixpath.normpath(p).startswith("/docs/demo/")
               or p == "/demo"
               or p.startswith("/app-icon") or p.startswith("/assets/") or p == "/manifest.json"
               or p in _G()._ICON_ALIASES):
@@ -99,7 +100,7 @@ class GetRoutes:
         elif _G().AUTH_MODE != "off" and not self._device_ok() and self._rate_limited():
             self._send(429, "text/plain", b"429 Too Many Requests")
             return
-        elif _G().AUTH_MODE != "off" and not self._device_ok() and not self._basic_ok_quiet():
+        elif _G().AUTH_MODE not in ("off", "cloudflare") and not self._device_ok() and not self._basic_ok_quiet():
             if (self.headers.get("Authorization") or "").strip():
                 self._note_auth_fail()
                 if self._rate_limited():
@@ -501,15 +502,18 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         elif p == "/join":
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
             _token = (qs.get("token") or [""])[0]
-            d = _G()._team_load()
-            inv = next((x for x in d["invites"]
-                        if x.get("token") == _token and not x.get("used_at")), None)
-            if inv and int(inv.get("expires") or 0) and int(inv["expires"]) < int(time.time()):
-                inv = None
-            if not inv:
-                self._send(400, "text/html; charset=utf-8",
-                           b"<h3>Invite is invalid or already used</h3>")
-            else:
+            # read-modify-write під локом: два паралельні GET з одним токеном
+            # створювали двох учасників (інвайт одноразовий)
+            with _G()._WRITE_LOCK:
+                d = _G()._team_load()
+                inv = next((x for x in d["invites"]
+                            if x.get("token") == _token and not x.get("used_at")), None)
+                if inv and int(inv.get("expires") or 0) and int(inv["expires"]) < int(time.time()):
+                    inv = None
+                if not inv:
+                    self._send(400, "text/html; charset=utf-8",
+                               b"<h3>Invite is invalid or already used</h3>")
+                    return
                 mid = os.urandom(8).hex()
                 role = inv.get("role") if inv.get("role") in ("manager", "viewer") else "viewer"
                 d["members"].append({"id": mid, "name": str(inv.get("name") or "Team member")[:60],
@@ -609,6 +613,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             _is_owner = self._role() == "owner"
             self._json({
                 "ok": True,
+                "fx": _G()._fx_rates(),
                 "taobao_min_cny": float(st.get("taobao_min_cny") or 5),
                 "digest_hour": int(st.get("digest_hour") if st.get("digest_hour") is not None else 9),
                 "deal_x": float(st.get("deal_x") or 5),

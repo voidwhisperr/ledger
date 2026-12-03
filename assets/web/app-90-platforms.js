@@ -851,6 +851,9 @@ function invSell(id){
   g('plSell').value = '';
   g('plExpenses').value = '0';
   g('plDate').value = todayLocal();
+  // собівартість складу зберігається в USD: не підставляємо локальну валюту/курс
+  g('plCur').value = 'USD';
+  g('plFx').value = '1';
   g('invSellText').textContent = (x.title||'') + ' · $' + Number(x.cost||0).toFixed(2);
   g('invSellBanner').style.display = 'flex';
   plPlatPick(g('plPlatform')?.value || 'zeusx');
@@ -1256,11 +1259,23 @@ async function mailDraft(id){
   if(tab) sw('tracker',tab);
   plPlatPick(plat);
   g('plTitle').value=(item.subject||item.game||'').trim();
-  g('plSell').value=item.price!=null?String(item.price):'';
+  // Сума замовлення — у валюті платформи (€/₽/$). У форму пишемо USD, інакше
+  // 1000 ₽ зберігалось як $1000, а $20 при UAH-інтерфейсі — як $0.48.
+  let _sellUsd = (item.price != null ? Number(item.price) : null);
+  const _oc = String(item.currency || 'USD').toUpperCase().slice(0,3);
+  if(_sellUsd != null && _oc && _oc !== 'USD'){
+    try{
+      const _st = await fetch('/api/settings').then(r=>r.json());
+      const _r = Number((_st.fx || {})[_oc] || 0);
+      _sellUsd = _r > 0 ? _sellUsd * _r : null;
+    }catch(e){ _sellUsd = null; }
+    if(_sellUsd == null) toast('⚠ курс '+_oc+'→USD недоступний — введи суму вручну', false);
+  }
+  g('plSell').value = (_sellUsd != null ? String(Math.round(_sellUsd*100)/100) : '');
   g('plDate').value=todayLocal();
   g('plExpenses').value='0';
-  g('plCur').value=_cur;
-  g('plFx').value=(_cur==='USD'?1:(_rate||''));
+  g('plCur').value='USD';
+  g('plFx').value='1';
   if(item.game) g('plTitle').value=String(item.game)+' · '+g('plTitle').value;
   try{
     const q=encodeURIComponent(((item.subject||'')+' '+(item.game||'')).trim());

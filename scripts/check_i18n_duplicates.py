@@ -2,7 +2,7 @@
 """Report i18n key overrides in ui.py (layered Object.assign is intentional)."""
 import re, sys, collections
 
-PATH = sys.argv[1] if len(sys.argv) > 1 else "ui.py"
+PATH = sys.argv[1] if len(sys.argv) > 1 else "assets/web/app-20-lang.js"
 src = open(PATH, encoding="utf-8").read()
 n = len(src)
 QUOTES = "'\"" + chr(96)
