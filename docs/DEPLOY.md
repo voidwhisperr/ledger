@@ -124,13 +124,16 @@ These are known and documented rather than hidden:
 - **Onefile extraction.** PyInstaller `--onefile` unpacks to `%TEMP%\_MEI*` on
   every run. A future release may switch to `--onedir`; until then do not run
   the exe from a world-writable directory.
-- **Self-signed signing certificate.** The signature is valid but not trusted
-  by other machines unless `docs/ledger-codesign.cer` is installed; SmartScreen
-  may still warn. Buy an OV/EV certificate for public distribution.
-- **CDN dependency.** Chart.js and SheetJS are loaded from cdnjs at runtime
-  (SRI-pinned) and the Manrope font from Google Fonts (not SRI-pinnable).
-  Offline use falls back to system fonts but charts and Excel export need the
-  CDN. SheetJS 0.18.5 is EOL; the app only uses its write path.
+- **Self-signed signing certificate.** The signature is valid but Windows shows
+  "Unknown publisher" on other machines. Do **not** ask users to install the
+  self-signed certificate into Trusted Root — that would trust anything signed
+  with the same key and cannot be revoked (see `docs/SIGNING.md`). Buy an
+  OV/EV code-signing certificate for public distribution; SmartScreen may still
+  warn until the certificate has reputation.
+- **Vendored JS + Google Fonts.** Chart.js 4.4.1 and SheetJS 0.20.3 are bundled
+  in `assets/` and served by the app itself (`script-src 'self'`); only the
+  Manrope font is fetched from Google Fonts (not SRI-pinnable). Offline use
+  falls back to system fonts; charts and Excel export work offline.
 - **Not byte-for-byte reproducible.** The same pins and command produce the
   same behavior and the same sources, but timestamps inside the PE/archive
   differ between runs; `BUILD-INFO.txt` records the exact inputs.

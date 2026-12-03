@@ -234,13 +234,16 @@ if ($SourceZip) {
 }
 
 # ---- SHA256SUMS.txt + BUILD-INFO.txt ----
-$artifacts = @()
-foreach ($exe in $exes) { $artifacts += $exe }
-if ($zip) { $artifacts += (Get-Item -LiteralPath $zip) }
+# Контрольні суми для ВСІХ артефактів у каталозі релізу (exe, zip, BUILD-INFO,
+# файли в підтеках), а не лише для двох бінарників — інакше більшість файлів
+# релізу неможливо перевірити після завантаження.
+$artifacts = @(Get-ChildItem -LiteralPath $OutDir -File -Recurse |
+  Where-Object { $_.Name -ne 'SHA256SUMS.txt' })
 $sums = @()
-foreach ($f in ($artifacts | Sort-Object Name)) {
+foreach ($f in ($artifacts | Sort-Object FullName)) {
   $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-  $sums += ("{0}  {1}" -f $h, $f.Name)
+  $rel = $f.FullName.Substring($OutDir.Length).TrimStart([char]92, [char]47)
+  $sums += ("{0}  {1}" -f $h, $rel.Replace('', '/'))
 }
 $sumsPath = Join-Path $OutDir "SHA256SUMS.txt"
 Set-Content -LiteralPath $sumsPath -Value $sums -Encoding ascii

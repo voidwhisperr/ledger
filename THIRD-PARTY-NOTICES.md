@@ -47,35 +47,32 @@ The **Microsoft Edge WebView2 Runtime** is a Microsoft component of Windows and
 is not redistributed with Ledger. The desktop apps require it; on current
 Windows 10/11 systems it is normally already installed.
 
-## 2. Loaded from CDNs at runtime (not bundled)
+## 2. Vendored JavaScript and runtime resources
 
-The dashboard is a single HTML page emitted from `ui.py`. Three external
-resources are fetched by the browser:
+The dashboard is a single HTML page emitted from `ui.py`. Chart.js and
+SheetJS are **vendored locally** in `assets/` and served from the app itself
+(`script-src 'self'`); only the font still comes from Google Fonts.
 
-| Resource | Version | Licence | Source |
+| Resource | Version | Licence | Where |
 |---|---|---|---|
-| Chart.js | 4.4.1 | MIT | `https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js` |
-| SheetJS Community Edition (`xlsx`) | 0.18.5 | Apache-2.0 | `https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js` |
-| Manrope font, served by Google Fonts | current | SIL OFL 1.1 | `https://fonts.googleapis.com/css2?family=Manrope...`, files from `https://fonts.gstatic.com` |
+| Chart.js | 4.4.1 | MIT | `assets/chart.umd.min.js` (served from the app, SRI on the `<script>` tag) |
+| SheetJS Community Edition (`xlsx`) | 0.20.3 | Apache-2.0 | `assets/xlsx.full.min.js` (served from the app) |
+| Manrope font | current | SIL OFL 1.1 | `https://fonts.googleapis.com` / `https://fonts.gstatic.com` |
 
-Chart.js and SheetJS are pinned with Subresource Integrity (SRI) SHA-384
-hashes in `ui.py`, and both hashes were verified against cdnjs on 2026-11-27.
-The Google Fonts stylesheet cannot be safely pinned because it varies by
-browser; if it fails, the UI falls back to the `system-ui` font stack.
+SheetJS was updated from 0.18.5 to 0.20.3 (official build from
+`https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js`) because
+0.18.5 is end-of-life and has HIGH advisories for **read** paths:
+CVE-2023-30533 (prototype pollution via `XLSX.read`) and CVE-2024-22363
+(ReDoS in `parse_core_props`). Ledger only uses the export/write path
+(`XLSX.utils.book_new` / `aoa_to_sheet` / `book_append_sheet` / `writeFile`)
+and never calls `XLSX.read` on user input, so the exploitable path was not
+reachable — the update removes the residual dependency risk anyway.
+`tests/test_assets.py` pins the vendored versions so this cannot silently
+regress.
 
-Residual risks, stated honestly:
-
-- the dashboard still depends on runtime CDN availability (cdnjs and Google
-  Fonts are allow-listed in the Content-Security-Policy);
-- SheetJS `0.18.5` is end-of-life and has advisories for **read** paths
-  (CVE-2023-30533, CVE-2024-22363). Ledger only uses the export/write path
-  (`XLSX.utils.book_new` / `aoa_to_sheet` / `book_append_sheet` /
-  `writeFile`) and never calls `XLSX.read` on user input, but a maintained
-  vendored build is still the recommended follow-up.
-
-If you self-host a hardened copy, serve pinned local copies of Chart.js,
-SheetJS and the font instead, and update the `Content-Security-Policy` in
-`game_tracker.py` accordingly.
+Residual risk: the font stylesheet is fetched from Google Fonts at runtime
+(allow-listed in the Content-Security-Policy); if it fails, the UI falls back
+to the `system-ui` font stack.
 
 ## 3. Components excluded from v1.66.42 builds
 

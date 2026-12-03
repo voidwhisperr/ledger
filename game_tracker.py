@@ -49,6 +49,7 @@ SCRAPER_API_KEY  = ""   # ← .gt_secrets.json -> "scraper_api_key" (обхід 
 import os, sys, json, time, threading, urllib.request, urllib.parse, shutil, datetime
 import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
+import secrets
 
 try:
     import ui                     # HTML-шаблон дашборда
@@ -82,7 +83,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.65"
+APP_VERSION = "1.66.66"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -840,7 +841,7 @@ def _recovery_generate(count=8):
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     codes, hashes = [], []
     for _ in range(count):
-        raw = "".join(_secrets.choice(alphabet) for _ in range(8))
+        raw = "".join(secrets.choice(alphabet) for _ in range(8))
         code = raw[:4] + "-" + raw[4:]
         codes.append(code)
         hashes.append(_recovery_hash(code))
@@ -1333,7 +1334,8 @@ def _mail_key(msg, subject, sender, body):
         if mid:
             return "mid:" + mid
     raw = "|".join([subject or "", sender or "", str(msg.get("Date") or ""), (body or "")[:200]])
-    return "sha:" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()
+    return "sha:" + hashlib.sha1(raw.encode("utf-8", "replace"),
+                                usedforsecurity=False).hexdigest()
 
 
 _URL_RE = re.compile(r"https?://\S+")
@@ -1690,7 +1692,7 @@ def _bot_new():
 
 def _bot_taobao():
     try:
-        idx = taobao_sup_index() if "taobao_sup_index" in globals() else _taobao_sup_index()
+        idx = _taobao_sup_index()
     except Exception:
         idx = {}
     deals = []
@@ -8950,7 +8952,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         """JSON + gzip + ETag: 970 КБ відповіді стискаються в ~8 разів,
         а повторні запити без змін отримують 304."""
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        etag = '"' + hashlib.sha1(raw).hexdigest()[:20] + '"'
+        etag = '"' + hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:20] + '"'
         inm = (self.headers.get("If-None-Match") or "").strip()
         if code == 200 and inm and etag in [t.strip() for t in inm.split(",")]:
             self._send(304, "application/json", b"", extra={"ETag": etag})

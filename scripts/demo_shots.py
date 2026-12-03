@@ -9,7 +9,6 @@
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,13 +34,6 @@ DEMO_TABS = [
     ("10-setup", "setup"),
     ("12-plus", "plus"),
 ]
-ALIASES = {
-    "overview": "01-overview", "deals": "02-deals", "orders": "03-orders",
-    "channels": "04-channels", "catalog": "05-catalog", "plan": "06-plan",
-    "taobao": "07-taobao", "inventory": "08-inventory",
-    "analytics": "09-analytics", "setup": "10-setup", "plus": "12-plus",
-    "pricing": "13-pricing",
-}
 LANGS = ("uk", "en", "ru")
 
 
@@ -175,11 +167,6 @@ def make_demo(b):
         page.wait_for_timeout(1500)
         page.screenshot(path=str(out / "13-pricing.png"))
         print("  %-3s 13-pricing" % lang)
-        # аліаси
-        for alias, stem in ALIASES.items():
-            src = out / (stem + ".png")
-            if src.exists():
-                shutil.copyfile(src, out / (alias + ".png"))
         ctx.close()
 
 

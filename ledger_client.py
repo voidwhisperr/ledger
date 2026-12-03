@@ -57,6 +57,7 @@ def single_instance(mutex_name, title):
     try:
         import ctypes
         k32 = ctypes.windll.kernel32
+        u32 = ctypes.windll.user32
         try:
             k32.CreateMutexW.restype = ctypes.c_void_p
             k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
@@ -67,7 +68,6 @@ def single_instance(mutex_name, title):
         _MUTEX_HANDLE = k32.CreateMutexW(None, False, mutex_name)
         if k32.GetLastError() == 183:
             try:
-                u32 = ctypes.windll.user32
                 hwnd = u32.FindWindowW(None, title)
                 if hwnd:
                     u32.ShowWindow(hwnd, 9)

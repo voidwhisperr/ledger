@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.66.66 — аудит безпеки: SheetJS, підпис, CI, гігієна
+- `assets/xlsx.full.min.js`: SheetJS 0.18.5 → **0.20.3** (офіційний CDN SheetJS) у Ledger і Ledger+; закриває CVE-2023-30533 (prototype pollution через `XLSX.read`) і CVE-2024-22363 (ReDoS). Ledger і раніше не викликав `XLSX.read` на користувацьких файлах, тепер і залежність безпечна. `tests/test_assets.py` пінить SHA-256 обох вендорних бандлів.
+- Підпис: прибрано `docs/ledger-codesign.cer` і всі рекомендації додавати самопідписаний корінь у Trusted Root (переписано `docs/SIGNING.md`, `docs/DEPLOY.md`) — самопідпис дає лише «Unknown publisher», для публікації потрібен OV/EV.
+- `scripts/build_release.ps1`: `SHA256SUMS.txt` тепер генерується для **всіх** файлів каталогу релізу (exe, zip, BUILD-INFO, файли в підтеках), а не лише для двох бінарників.
+- CI: додано `ruff` (E9/F63/F7/F82), `bandit -lll`, `pip-audit` для обох requirements, `lint_csp.py`, перевірку i18n, `test_assets`, `test_recovery_codes`, `test_all_smoke`.
+- Виправлено реальні знахідки з ruff: `_secrets` → `secrets` у генерації 2FA recovery-кодів (було `NameError` — генерація падала), `u32` використовувався до присвоєння в `desktop.py`/`ledger_client.py`, зайвий `globals()`-guard у `_bot_taobao`; SHA-1 для ETag/дедупу листів позначено `usedforsecurity=False`.
+- Гігієна: прибрано 36 байт-дублікатів демо-скріншотів (аліаси), `.dockerignore` розширено, CSP smoke-JSON і `shots/` — у `.gitignore`.
+- `Ledger-Plus`: дерево синхронізовано з `Ledger` (код, доки, ассети, тести, scripts/csp — ідентичні); `LedgerPlus.exe` потребує перебілду.
+
 ## v1.66.65 — актуальні демо-скріншоти, лого й текст
 - Перегенеровано скріншоти демо з поточного UI: `docs/demo/{uk,en,ru}` (25 файлів × 3 мови) і `docs/img` (8 файлів для TUTORIAL.md; додано відсутній `05-platform-select.png`).
 - Сторінка `/demo`: актуальний логотип Ledger замість старого трикутника; FunPay описано як імпорт за cookie (а не «токен»); додано рядок про автоматичну конвертацію €/$/₽ → USD.
