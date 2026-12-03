@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.66.69 — game_tracker: перший модуль (курси валют)
+- Курси й конвертація винесені в `ledger_fx.py`: `get_rate()` (USD→UAH, НБУ),
+  `usd_per_unit()` (`€`/`₽`→USD, er-api/frankfurter), `fx_rates()`, `currency_rate_loop()`,
+  `FX_SYMBOLS`, `RATE_TTL`. Доступ до `.gt_settings.json` інжектується через `init()`,
+  тому модуль тестується без сервера (без мережі).
+- `game_tracker.py`: 10 512 → 9 583 рядки; старі імена (`_get_rate`, `_usd_per_unit`,
+  `_fx_rates`, `_currency_rate_loop`) лишились як аліаси — виклики не змінювались.
+- `tests/test_fx_module.py`: 11 перевірок кешу/конвертації без мережі.
+- `ledger_fx.py` додано в provisioning-копіювання та CI.
+- Ledger-Plus синхронізовано; `.exe` потребує перебілду.
+
 ## v1.66.68 — app.js (6 500 рядків) розбито на 10 модулів за секціями
 - `assets/web/app-10-core.js` (стан, теми, хелпери), `app-20-lang.js` (мова),
   `app-30-views.js` (огляд, канали, P&L), `app-40-settings.js`, `app-50-mail.js`

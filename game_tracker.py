@@ -50,6 +50,7 @@ import os, sys, json, time, threading, urllib.request, urllib.parse, shutil, dat
 import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
 import secrets
+import ledger_fx
 
 try:
     import ui                     # HTML-шаблон дашборда
@@ -83,7 +84,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.68"
+APP_VERSION = "1.66.69"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -2729,133 +2730,14 @@ def _online_payload():
 
 _taobao_load()
 
-RATE_TTL = 6 * 3600
-
-def _get_rate(force=False):
-    """Курс USD→UAH: кеш у .gt_settings.json, оновлення з НБУ раз на 6 годин."""
-    force = bool(force)
-    st   = _read_json(SETTINGS_FILE, {}) or {}
-    rate = float(st.get("usd_uah") or 0)
-    ts   = float(st.get("rate_ts") or 0)
-    cur  = str(st.get("currency") or "USD").upper()[:3]
-    rate_cur = str(st.get("rate_currency") or "").upper()[:3]
-    # Кеш валідний лише для тієї валюти, для якої його отримали: інакше після
-    # зміни мови/валюти баланс перераховувався за курсом попередньої валюти.
-    if rate and not force and (time.time() - ts) < RATE_TTL and rate_cur == cur:
-        return rate, ts, "cache"
-    try:
-        _st0 = _read_json(SETTINGS_FILE, {}) or {}
-        cur = str(_st0.get("currency") or "USD").upper()[:3]
-        if cur == "USD":
-            return 1.0, time.time(), "base"
-        if cur == "UAH":
-            url = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json"
-            with urllib.request.urlopen(url, timeout=10) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-            rate = float(data[0]["rate"])
-            src = "nbu"
-        else:
-            rate = 0.0
-            src = "frankfurter"
-            try:
-                url = ("https://api.frankfurter.app/latest?from=USD&to=" + cur)
-                with urllib.request.urlopen(url, timeout=10) as r:
-                    data = json.loads(r.read().decode("utf-8", "replace"))
-                rate = float((data.get("rates") or {}).get(cur) or 0)
-            except Exception:
-                rate = 0.0
-            if not rate:
-                url2 = "https://open.er-api.com/v6/latest/USD"
-                with urllib.request.urlopen(url2, timeout=10) as r:
-                    data2 = json.loads(r.read().decode("utf-8", "replace"))
-                rate = float((data2.get("rates") or {}).get(cur) or 0)
-                src = "er-api"
-            if not rate:
-                return rate or 0.0, time.time(), "manual"
-        ts = time.time()
-        with _WRITE_LOCK:
-            st = _read_json(SETTINGS_FILE, {}) or {}
-            st["usd_uah"] = rate
-            st["rate_ts"] = ts
-            st["rate_source"] = src
-            st["rate_currency"] = cur
-            _atomic_dump(SETTINGS_FILE, st)
-        return rate, ts, src
-    except Exception:
-        return rate, ts, ("manual" if rate else "none")
-
-# ── конвертація валют замовлень (FunPay: € / $ / ₽) ───────────────
-_FX_MEM = {}
-_FX_TTL = 6 * 3600
-FX_SYMBOLS = {"USD": "$", "EUR": "€", "RUB": "₽"}
-
-
-def _usd_per_unit(cur):
-    """Скільки USD коштує 1 одиниця валюти cur (USD -> 1.0; невідомо -> 0.0).
-
-    Курс кешується у .gt_settings.json (fx_rates) на 6 годин; джерела —
-    open.er-api.com і frankfurter.app (ECB). Для USD конвертація не потрібна.
-    """
-    cur = str(cur or "USD").upper()[:3]
-    if cur in ("", "USD"):
-        return 1.0
-    now = time.time()
-    hit = _FX_MEM.get(cur)
-    if hit and (now - hit[1]) < _FX_TTL:
-        return hit[0]
-    st = _read_json(SETTINGS_FILE, {}) or {}
-    ent = (st.get("fx_rates") or {}).get(cur) or {}
-    try:
-        cached = float(ent.get("usd_per_unit") or 0)
-        if cached > 0 and (now - float(ent.get("ts") or 0)) < _FX_TTL:
-            _FX_MEM[cur] = (cached, now)
-            return cached
-    except Exception:
-        pass
-    rate = 0.0
-    for url in ("https://open.er-api.com/v6/latest/USD",
-                "https://api.frankfurter.app/latest?from=USD&to=" + cur):
-        try:
-            with urllib.request.urlopen(url, timeout=10) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-            per_usd = float((data.get("rates") or {}).get(cur) or 0)
-            if per_usd > 0:
-                rate = 1.0 / per_usd
-                break
-        except Exception:
-            continue
-    if rate > 0:
-        try:
-            with _WRITE_LOCK:
-                st = _read_json(SETTINGS_FILE, {}) or {}
-                cache = dict(st.get("fx_rates") or {})
-                cache[cur] = {"usd_per_unit": round(rate, 8), "ts": now}
-                st["fx_rates"] = cache
-                _atomic_dump(SETTINGS_FILE, st)
-        except Exception:
-            pass
-        _FX_MEM[cur] = (rate, now)
-    return rate
-
-
-def _fx_rates():
-    """Курси для UI: {валюта: usd_per_unit} (USD -> 1.0)."""
-    out = {"USD": 1.0}
-    for cur in ("EUR", "RUB"):
-        r = _usd_per_unit(cur)
-        if r > 0:
-            out[cur] = round(r, 6)
-    return out
-
-
-def _currency_rate_loop():
-    """Оновлює курс обраної валюти кожні 6 годин, навіть якщо сторінка закрита."""
-    while True:
-        try:
-            _get_rate(True)
-        except Exception as e:
-            print(f"  ⚠ currency rate: {e}", flush=True)
-        time.sleep(RATE_TTL)
+# ── курси та конвертація валют: ledger_fx.py (крок поділу моноліту) ──
+ledger_fx.init(_read_json, SETTINGS_FILE, _WRITE_LOCK, _atomic_dump)
+RATE_TTL = ledger_fx.RATE_TTL
+FX_SYMBOLS = ledger_fx.FX_SYMBOLS
+_get_rate = ledger_fx.get_rate
+_usd_per_unit = ledger_fx.usd_per_unit
+_fx_rates = ledger_fx.fx_rates
+_currency_rate_loop = ledger_fx.currency_rate_loop
 
 
 def _cloud_dir():
@@ -9281,7 +9163,7 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
     os.makedirs(app, exist_ok=True)
     os.makedirs(data, exist_ok=True)
     src = str(_BASE_DIR)
-    for f in ("game_tracker.py", "ui.py", "license.py", "platforms.py",
+    for f in ("game_tracker.py", "ui.py", "license.py", "platforms.py", "ledger_fx.py",
               "taobao.py", "taobao_core.py", "taobao_collector.py", "remote_proxy.py"):
         sp = os.path.join(src, f)
         if os.path.exists(sp):
