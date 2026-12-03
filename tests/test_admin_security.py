@@ -159,6 +159,9 @@ def load_module():
     spec = importlib.util.spec_from_file_location("gt_admin_unit",
                                                   os.path.join(BASE, "game_tracker.py"))
     mod = importlib.util.module_from_spec(spec)
+    # реєструємо в sys.modules: без цього _G() у винесених модулях не знаходить
+    # застосунок і падає на module-level викликах під час імпорту
+    sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
 

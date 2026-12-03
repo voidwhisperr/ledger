@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.66.73 — решта бекенду в модулях; game_tracker 4 715 рядків
+- `ledger_auth.py` — пароль (PBKDF2), 2FA/TOTP, recovery-коди, сесії,
+  `_csrf_key`/`_revoke_sessions`, команда (`_team_*`) — 22 функції.
+- `ledger_gmail.py` — `check_gmail`, IMAP-теки, логін-тест, фоновий цикл.
+- `ledger_suppliers.py` — `fetch_supplier`, кеш/оновлення, порівняння цін,
+  сповіщення про новинки й падіння цін — 18 функцій.
+- `ledger_main.py` — `main()` (запуск сервера, потоки, оновлення).
+- `ledger_net.py` — `_dpapi_*`, `_lan_ips`, `_url_public_ok`, `_sitemap_handles`,
+  `_smart_get`.
+- Усі перенесення — в режимі `--live`: глобальні імена читаються/пишуться через
+  `_G().name`, тому кеші, лічильники й `AUTH_*` завжди актуальні (жодних копій).
+- `game_tracker.py`: 10 512 → **4 715** рядків (лишились стан, константи,
+  `Handler` (66), реєстрація та дрібні хелпери).
+- Тести, що імпортують копію застосунку через `importlib`, тепер реєструють модуль
+  у `sys.modules` — інакше `_G()` не знаходив застосунок під час імпорту.
+- Provisioning/CI: усі `ledger_*.py` додано у список копіювання.
+
 ## v1.66.72 — Handler розбито на mixin-модулі; game_tracker 10 512 → 5 933 рядків
 - `ledger_api_get.py` (**GetRoutes**, 859) — усі GET-маршрути.
 - `ledger_api_post.py` (**PostRoutes**, 1 576) — усі POST-маршрути.

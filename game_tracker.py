@@ -51,6 +51,66 @@ import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
 import secrets
 import ledger_fx
+import ledger_net
+from ledger_net import (_dpapi_protect,
+    _dpapi_unprotect,
+    _lan_ips,
+    _url_public_ok,
+    _sitemap_handles,
+    _smart_get)
+import ledger_main
+from ledger_main import (main)
+import ledger_auth
+from ledger_auth import (_hash_password,
+    _verify_password,
+    _load_secrets,
+    _save_secrets,
+    _totp_secret,
+    _totp_enabled,
+    _totp_code,
+    _totp_verify_secret,
+    _totp_verify,
+    _totp_new_secret,
+    _totp_uri,
+    _recovery_norm,
+    _recovery_hash,
+    _recovery_generate,
+    _recovery_consume,
+    _auth_from_settings,
+    _csrf_key,
+    _revoke_sessions,
+    _team_load,
+    _team_save,
+    _team_member_from_cookie,
+    _team_cookie_for)
+import ledger_suppliers
+from ledger_suppliers import (_load_file_cache,
+    _load_sup_cache,
+    _sup_status,
+    _sup_hours,
+    _sup_due,
+    _sup_mark,
+    _refresh_suppliers,
+    _refresh_suppliers_inner,
+    _merge_supplier_cache,
+    _supplier_counts,
+    _supplier_sort,
+    _build_compare_index,
+    _notify_news,
+    _notify_new_products,
+    _notify_price_drops,
+    _compare_products,
+    fetch_supplier,
+    _startup_supplier_refresh)
+import ledger_gmail
+from ledger_gmail import (_gmail_cfg,
+    _gmail_configured,
+    _load_gmail_state,
+    _save_gmail_state,
+    _gmail_folders,
+    _gmail_login_test,
+    check_gmail,
+    _gmail_loop)
 from ledger_http import HttpMixin
 from ledger_api_post import PostRoutes
 from ledger_api_get import GetRoutes
@@ -142,7 +202,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.72"
+APP_VERSION = "1.66.73"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -491,79 +551,13 @@ _TAOBAO_GAME_PATTERNS = (taobao_core.GAME_PATTERNS if taobao_core else {})
 AUTH_HASH = os.environ.get("GT_AUTH_HASH", "")
 
 
-def _hash_password(pw):
-    import hashlib as _h
-    salt = os.urandom(16)
-    it = 200000
-    dk = _h.pbkdf2_hmac("sha256", str(pw).encode("utf-8"), salt, it)
-    return "pbkdf2_sha256$%d$%s$%s" % (it, base64.b64encode(salt).decode("ascii"),
-                                       base64.b64encode(dk).decode("ascii"))
 
 
-def _verify_password(pw):
-    if AUTH_HASH:
-        try:
-            algo, it, salt_b64, hash_b64 = AUTH_HASH.split("$", 3)
-            if algo != "pbkdf2_sha256":
-                return False
-            import hashlib as _h
-            salt = base64.b64decode(salt_b64)
-            want = base64.b64decode(hash_b64)
-            got = _h.pbkdf2_hmac("sha256", str(pw).encode("utf-8"), salt, int(it))
-            return hmac.compare_digest(got, want)
-        except Exception:
-            return False
-    return bool(AUTH_PASS) and hmac.compare_digest(str(pw).encode("utf-8"),
-                                                   AUTH_PASS.encode("utf-8"))
 
 
-def _load_secrets():
-    """Пароль дашборда і ключ ScraperAPI — поза кодом: .gt_secrets.json."""
-    global AUTH_USER, AUTH_PASS, AUTH_HASH, SCRAPER_API_KEY
-    if not os.path.exists(SECRETS_FILE):
-        return
-    try:
-        s = json.loads(open(SECRETS_FILE, encoding="utf-8").read())
-    except Exception as e:
-        print(f"⚠ .gt_secrets.json: {e}")
-        return
-    AUTH_USER       = s.get("auth_user")       or AUTH_USER
-    AUTH_HASH       = s.get("auth_hash")       or AUTH_HASH
-    AUTH_PASS       = s.get("auth_pass")       or AUTH_PASS
-    if not AUTH_HASH and AUTH_PASS:
-        AUTH_HASH = _hash_password(AUTH_PASS)
-        AUTH_PASS = ""
-        s["auth_hash"] = AUTH_HASH
-        s.pop("auth_pass", None)
-        try:
-            _atomic_dump(SECRETS_FILE, s)
-        except Exception:
-            pass
-        print("🔐 Password migrated to PBKDF2 hash")
-    SCRAPER_API_KEY = s.get("scraper_api_key") or SCRAPER_API_KEY
-    print("🔐 Secrets loaded from .gt_secrets.json")
 
 _load_secrets()
 
-def _save_secrets(updates):
-    """Оновлює .gt_secrets.json, не втрачаючи інші ключі.
-
-    read-modify-write під _WRITE_LOCK (RLock): інакше два паралельні запити
-    (напр. зміна пароля + активація ліцензії) могли затерти оновлення один одного.
-    """
-    with _WRITE_LOCK:
-        s = {}
-        if os.path.exists(SECRETS_FILE):
-            try:
-                s = json.loads(open(SECRETS_FILE, encoding="utf-8").read())
-            except Exception:
-                s = {}
-        s.update(updates)
-        _atomic_dump(SECRETS_FILE, s)
-        try:
-            os.chmod(SECRETS_FILE, 0o600)      # на Linux — тільки власнику
-        except OSError:
-            pass
 
 
 _VAULT_PREFIX = "enc:v1:"
@@ -615,57 +609,14 @@ def _vault_decrypt(value):
 # ─────────────────────────────────────────────────
 # ПОСТАЧАЛЬНИКИ (Shopify — де закуповувати)
 # ─────────────────────────────────────────────────
-def _totp_secret():
-    return str((_read_json(SECRETS_FILE, {}) or {}).get("totp_secret") or "")
 
 
-def _totp_enabled():
-    s = _read_json(SECRETS_FILE, {}) or {}
-    return bool(s.get("totp_enabled") and s.get("totp_secret"))
 
 
-def _totp_code(secret, at=None):
-    """6-значний TOTP (RFC 6238, SHA-1, 30 с) без зовнішніх залежностей."""
-    try:
-        key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8), casefold=True)
-        counter = int((time.time() if at is None else at) // 30)
-        digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
-        off = digest[-1] & 0x0F
-        num = struct.unpack(">I", digest[off:off + 4])[0] & 0x7FFFFFFF
-        return str(num % 1000000).zfill(6)
-    except Exception:
-        return ""
 
 
-def _totp_verify_secret(secret, code):
-    code = re.sub(r"\D", "", str(code or ""))[-6:]
-    if len(code) != 6 or not secret:
-        return False
-    now = time.time()
-    return any(hmac.compare_digest(code, _totp_code(secret, now + d))
-               for d in (-30, 0, 30))
 
 
-def _totp_verify(code):
-    secret = _totp_secret()
-    if not (_totp_enabled() and secret):
-        return True
-    code = re.sub(r"\D", "", str(code or ""))[-6:]
-    if len(code) != 6:
-        return False
-    step = int(time.time() // 30)
-    try:
-        used = int((_read_json(SECRETS_FILE, {}) or {}).get("totp_last_step") or 0)
-    except Exception:
-        used = 0
-    for off in (-1, 0, 1):
-        st = step + off
-        if hmac.compare_digest(code, _totp_code(secret, st * 30)):
-            if st <= used:
-                return False          # код уже використано — replay
-            _save_secrets({"totp_last_step": st})
-            return True
-    return False
 
 
 def _device_version():
@@ -675,49 +626,16 @@ def _device_version():
         return "0"
 
 
-def _totp_new_secret():
-    return base64.b32encode(os.urandom(20)).decode("ascii").rstrip("=")
 
 
-def _totp_uri(secret):
-    label = urllib.parse.quote("Ledger:" + str(AUTH_USER or "admin"))
-    return ("otpauth://totp/%s?secret=%s&issuer=Ledger&digits=6&period=30"
-            % (label, secret))
 
 
-def _recovery_norm(code):
-    return re.sub(r"[^A-Z0-9]", "", str(code or "").upper())
 
 
-def _recovery_hash(code):
-    return hashlib.sha256(_recovery_norm(code).encode("utf-8")).hexdigest()
 
 
-def _recovery_generate(count=8):
-    """Генерує одноразові recovery-коди; у файлі зберігаються лише хеші."""
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    codes, hashes = [], []
-    for _ in range(count):
-        raw = "".join(secrets.choice(alphabet) for _ in range(8))
-        code = raw[:4] + "-" + raw[4:]
-        codes.append(code)
-        hashes.append(_recovery_hash(code))
-    _save_secrets({"totp_recovery": hashes})
-    return codes
 
 
-def _recovery_consume(code):
-    norm = _recovery_norm(code)
-    if len(norm) != 8:
-        return False
-    h = _recovery_hash(code)
-    s = _read_json(SECRETS_FILE, {}) or {}
-    rows = list(s.get("totp_recovery") or [])
-    if h not in rows:
-        return False
-    rows.remove(h)
-    _save_secrets({"totp_recovery": rows})
-    return True
 
 
 def _load_extra_suppliers():
@@ -762,29 +680,6 @@ SUP_CACHE_FILE = str(_BASE_DIR / ".gt_suppliers.json")
 
 
 # ── пароль входу: увімкнений лише якщо користувач сам попросив ────
-def _auth_from_settings():
-    """Вирішує режим входу: env GT_AUTH > налаштування auth_enabled > без пароля."""
-    global AUTH_MODE
-    env = (os.environ.get("GT_AUTH") or "").strip().lower()
-    if env in ("off", "basic", "cloudflare"):
-        AUTH_MODE = env
-        return
-    try:
-        _st = _read_json(SETTINGS_FILE, {}) or {}
-    except Exception:
-        _st = {}
-    if "auth_enabled" in _st:
-        AUTH_MODE = "basic" if _st.get("auth_enabled") else "off"
-        return
-    # Старі інсталяції не мали auth_enabled: якщо пароль уже заданий у
-    # .gt_secrets.json, вхід лишається обовʼязковим (інакше оновлення
-    # відкривало б дані в інтернет без пароля).
-    try:
-        _sec = _read_json(SECRETS_FILE, {}) or {}
-    except Exception:
-        _sec = {}
-    _has_pass = bool((os.environ.get("GT_AUTH_PASS") or "").strip()) or bool(_sec.get("auth_pass") or _sec.get("auth_hash"))
-    AUTH_MODE = "basic" if _has_pass else "off"
 
 
 # ВАЖЛИВО: виклик _auth_from_settings() перенесено ПІСЛЯ визначення _read_json()
@@ -792,16 +687,6 @@ def _auth_from_settings():
 # "off" — свіжий інстал з паролем/2FA відкривався без авторизації.
 
 
-def _load_file_cache():
-    global _supplier_seen
-    try:
-        if os.path.exists(_CACHE_FILE):
-            d = json.loads(open(_CACHE_FILE, encoding="utf-8").read())
-            _supplier_seen = d.get("sup_seen", {}) or {}
-            if _supplier_seen:
-                print(f"  📦 Supplier cache: {len(_supplier_seen)} products", flush=True)
-    except Exception as e:
-        print(f"  ⚠ Cache read failed: {e}")
 
 def _save_file_cache():
     try:
@@ -809,17 +694,6 @@ def _save_file_cache():
     except Exception as e:
         print(f"  ⚠ Cache save failed: {e}")
 
-def _load_sup_cache():
-    """Кеш products постачальників на диску — щоб перезапуск не обнуляв вкладку."""
-    global _supplier_cache
-    try:
-        if os.path.exists(SUP_CACHE_FILE):
-            d = json.loads(open(SUP_CACHE_FILE, encoding="utf-8").read())
-            if isinstance(d, list) and d:
-                _supplier_cache = d
-                print(f"  📦 Product cache: {len(_supplier_cache)}", flush=True)
-    except Exception as e:
-        print(f"  ⚠ Product cache read failed: {e}")
 
 def _save_sup_cache():
     try:
@@ -878,35 +752,12 @@ _gmail_state = {"seen": [], "last_check": 0, "last_ok": 0, "last_error": "",
 _gmail_last_log = {"error": "", "at": 0.0}
 
 
-def _gmail_cfg():
-    """(user, app_password) з .gt_secrets.json. Пробіли в App Password прибираємо."""
-    s = _read_json(SECRETS_FILE, {}) or {}
-    user = str(s.get("gmail_user") or "").strip()
-    pwd = "".join(str(s.get("gmail_pass") or "").split())
-    return user, pwd
 
 
-def _gmail_configured():
-    user, pwd = _gmail_cfg()
-    return bool(user and pwd)
 
 
-def _load_gmail_state():
-    d = _read_json(GMAIL_STATE_FILE, {}) or {}
-    if isinstance(d, dict):
-        for k in list(_gmail_state):
-            if k in d and d[k] is not None:
-                _gmail_state[k] = d[k]
-    if not isinstance(_gmail_state.get("seen"), list):
-        _gmail_state["seen"] = []
 
 
-def _save_gmail_state():
-    _gmail_state["seen"] = [str(x) for x in (_gmail_state.get("seen") or [])][-3000:]
-    try:
-        _atomic_dump(GMAIL_STATE_FILE, _gmail_state)
-    except Exception as e:
-        print(f"  ⚠ Gmail state save failed: {e}", flush=True)
 
 
 def _mail_hdr(value):
@@ -932,47 +783,8 @@ def _mail_hdr(value):
 
 
 
-def _gmail_folders(mail):
-    """INBOX + локальні Gmail-папки з оновленнями/промо (назви бувають локалізовані)."""
-    cand = ["INBOX"]
-    try:
-        typ, data = mail.list()
-        if typ == "OK":
-            for raw in data or []:
-                line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
-                name = line.split('"')[-2] if line.count('"') >= 2 else ""
-                low = name.lower()
-                if name and name.upper() != "INBOX" and any(h in low for h in _MAIL_FOLDER_HINTS):
-                    if name not in cand:
-                        cand.append(name)
-    except Exception:
-        pass
-    return cand[:6]
 
 
-def _gmail_login_test(user=None, pwd=None):
-    """Перевіряє логін/App Password, нічого не надсилає і не змінює стан."""
-    if user is None or pwd is None:
-        user, pwd = _gmail_cfg()
-    if not user or not pwd:
-        return {"ok": False, "error_code": "gmail_credentials_required",
-                "error": "Gmail address or App Password is not set"}
-    try:
-        import imaplib
-        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25)
-        try:
-            mail.login(user, pwd)
-            typ, data = mail.select("INBOX", True)
-            total = int((data[0] or b"0")) if typ == "OK" and data and data[0] else 0
-        finally:
-            try:
-                mail.logout()
-            except Exception:
-                pass
-        return {"ok": True, "msg_code": "gmail_connected",
-                "msg": f"Gmail connected ({user}); messages in INBOX: {total}"}
-    except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
 
 def _mail_key(msg, subject, sender, body):
@@ -1960,139 +1772,8 @@ def _mailq_get(qid):
     return item
 
 
-def check_gmail(dry=False):
-    """Один прохід по Gmail. Повертає {ok, found, sent, error}. Ніколи не кидає."""
-    user, pwd = _gmail_cfg()
-    if not user or not pwd:
-        return {"ok": False, "found": 0, "sent": 0,
-                "error_code": "gmail_not_configured",
-                "error": "Gmail is not configured (Settings → Gmail)"}
-    tg = _tg_cfg()
-    can_notify = bool(tg.get("enabled") and tg.get("token") and tg.get("chat_id")
-                      and tg.get("notify_mail", True))
-    if not can_notify and not dry:
-        return {"ok": False, "skipped": True, "found": 0, "sent": 0,
-                "error_code": "gmail_notifications_disabled",
-                "error": "Mail notifications are disabled: enable Telegram "
-                         "and the Mail checkbox in Settings"}
-    if not _gmail_lock.acquire(blocking=False):
-        return {"ok": False, "found": 0, "sent": 0, "error_code": "check_in_progress",
-                "error": "A check is already running"}
-    found = sent = skipped = 0
-    try:
-        import imaplib, email as _email
-        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
-        try:
-            mail.login(user, pwd)
-            now = time.time()
-            since_ts = int(_gmail_state.get("last_check") or 0)
-            if not since_ts or since_ts > now:
-                since_ts = now - 3 * 86400
-            # запас 1 година, але не глибше 3 діб; last_check міг відстати після простою
-            since_ts = max(min(since_ts - 3600, now), now - 3 * 86400)
-            since = time.strftime("%d-%b-%Y", time.gmtime(since_ts))
-            seen = set(str(x) for x in (_gmail_state.get("seen") or []))
-            folders = _gmail_folders(mail)
-
-            for folder in folders:
-                try:
-                    if mail.select('"' + folder.replace('"', '') + '"', True)[0] != "OK":
-                        continue
-                except Exception:
-                    continue
-                ids = set()
-                for sender in _MAIL_SENDERS:
-                    try:
-                        typ, data = mail.search(None, "SINCE", since, "FROM", f'"{sender}"')
-                        if typ == "OK" and data and data[0]:
-                            ids.update(data[0].split())
-                    except Exception:
-                        continue
-                for uid in ids:
-                    uid_s = uid.decode() if isinstance(uid, bytes) else str(uid)
-                    key = f"{folder}:{uid_s}"
-                    if key in seen:
-                        continue
-                    try:
-                        ftyp, fdata = mail.fetch(uid, "(RFC822)")
-                        raw = fdata[0][1]
-                    except Exception:
-                        continue
-                    msg = _email.message_from_bytes(raw)
-                    subject = _mail_hdr(msg.get("Subject"))
-                    sender_hdr = _mail_hdr(msg.get("From"))
-                    body = _mail_body(msg)
-                    mid = _mail_key(msg, subject, sender_hdr, body)
-                    if mid in seen:
-                        seen.add(key)      # той самий лист в іншій папці
-                        skipped += 1
-                        continue
-                    found += 1
-                    kind, platform = _classify_mail(sender_hdr, subject, body)
-                    if kind in ("other", "status"):
-                        seen.update({key, mid})
-                        skipped += 1
-                        continue
-
-                    text = _mail_notification(kind, platform, subject, body)
-                    if dry:
-                        seen.update({key, mid})
-                        continue
-                    # у чергу — ЛИШЕ замовлення; повідомлення йдуть тільки в Telegram
-                    fld = _parse_order_fields(body)
-                    if kind == "order":
-                        _mailq_add({"id": mid, "ts": int(time.time()), "platform": platform,
-                                    "kind": kind, "subject": subject[:200],
-                                    "body": _strip_urls(body)[:800],
-                                    "orderId": fld["orderId"], "price": fld["price"],
-                                    "game": fld["game"], "status": "new"})
-                    if not _tg_flag("order" if kind == "order" else "message"):
-                        seen.update({key, mid})
-                        continue
-                    res = _tg_send(text)
-                    if res.get("ok"):
-                        seen.update({key, mid})
-                        sent += 1
-                        print(f"  📧 Gmail → TG: [{platform}] {subject[:60]}", flush=True)
-                    else:
-                        # не позначаємо як оброблений — спробуємо наступного разу
-                        skipped += 1
-                        print(f"  ⚠ Gmail → TG not sent: {res.get('error')}", flush=True)
-
-            _gmail_state.update({"seen": list(seen), "last_check": int(now),
-                                 "last_ok": int(now), "last_error": "",
-                                 "last_found": found, "last_sent": sent,
-                                 "runs": int(_gmail_state.get("runs") or 0) + 1})
-            return {"ok": True, "found": found, "sent": sent, "skipped": skipped,
-                    "error": None, "folders": folders}
-        finally:
-            try:
-                mail.logout()
-            except Exception:
-                pass
-    except Exception as e:
-        err = f"{type(e).__name__}: {e}"
-        _gmail_state["last_error"] = err
-        # друкуємо помилку не частіше ніж раз на 30 хв
-        if _gmail_last_log["error"] != err or time.time() - _gmail_last_log["at"] > 1800:
-            print(f"  ⚠ Gmail: {err}", flush=True)
-            _gmail_last_log.update({"error": err, "at": time.time()})
-        return {"ok": False, "found": found, "sent": sent, "error": err}
-    finally:
-        _save_gmail_state()
-        _gmail_lock.release()
 
 
-def _gmail_loop():
-    """Фон: перевірка пошти кожні 2 хв (тільки якщо налаштована)."""
-    time.sleep(15)
-    while True:
-        try:
-            if _gmail_configured():
-                check_gmail()
-        except Exception as e:
-            print(f"  ⚠ Gmail loop: {e}", flush=True)
-        time.sleep(GMAIL_CHECK_INTERVAL)
 
 
 _load_gmail_state()
@@ -2440,54 +2121,8 @@ def _https_gen():
         return {"ok": False, "error": msg[:500]}
 
 
-def _dpapi_protect(text):
-    """Windows DPAPI: шифрує пароль під поточного користувача. None поза Windows."""
-    if os.name != "nt" or not text:
-        return None
-    try:
-        import ctypes, base64
-        from ctypes import wintypes
-
-        class DATA_BLOB(ctypes.Structure):
-            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
-        data = text.encode("utf-8")
-        buf = ctypes.create_string_buffer(data)
-        inb = DATA_BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
-        outb = DATA_BLOB()
-        if not ctypes.windll.crypt32.CryptProtectData(
-                ctypes.byref(inb), None, None, None, None, 1, ctypes.byref(outb)):
-            return None
-        try:
-            raw = ctypes.string_at(outb.pbData, outb.cbData)
-            return base64.b64encode(raw).decode("ascii")
-        finally:
-            ctypes.windll.kernel32.LocalFree(outb.pbData)
-    except Exception:
-        return None
 
 
-def _dpapi_unprotect(b64):
-    if os.name != "nt" or not b64:
-        return None
-    try:
-        import ctypes, base64
-        from ctypes import wintypes
-
-        class DATA_BLOB(ctypes.Structure):
-            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
-        raw = base64.b64decode(b64)
-        buf = ctypes.create_string_buffer(raw)
-        inb = DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
-        outb = DATA_BLOB()
-        if not ctypes.windll.crypt32.CryptUnprotectData(
-                ctypes.byref(inb), None, None, None, None, 1, ctypes.byref(outb)):
-            return None
-        try:
-            return ctypes.string_at(outb.pbData, outb.cbData).decode("utf-8")
-        finally:
-            ctypes.windll.kernel32.LocalFree(outb.pbData)
-    except Exception:
-        return None
 
 
 def _backup_password():
@@ -2609,61 +2244,8 @@ def _backup_loop():
         time.sleep(300)
 
 
-def _refresh_suppliers(reason=""):
-    """Оновлює кеш постачальників. Збій одного не стирає дані інших.
-
-    Раніше `_supplier_cache = new_cache` затирав усе, навіть якщо 1 з 4 сайтів
-    відповів помилкою — товари цього постачальника зникали з UI і з кешу.
-    """
-    global _supplier_cache
-    if not _refresh_lock.acquire(blocking=False):
-        print("  ⏳ Refresh already running — skipped", flush=True)
-        return {"count": len(_supplier_cache), "failed": {}, "sale": 0, "gone": 0,
-                "busy": True}
-    try:
-        return _refresh_suppliers_inner(reason)
-    finally:
-        _refresh_lock.release()
 
 
-def _refresh_suppliers_inner(reason=""):
-    global _supplier_cache
-    if not SUPPLIERS:
-        print("  ⚠ No suppliers configured — keeping cached products", flush=True)
-        return {"count": len(_supplier_cache), "failed": {},
-                "sale": sum(1 for p in _supplier_cache if p.get("isOnSale") and not p.get("gone")),
-                "gone": sum(1 for p in _supplier_cache if p.get("gone"))}
-    if reason:
-        print(f"\n  📦 " + _cl(f"Оновлення постачальників ({reason})...", f"Supplier refresh ({reason})...", f"Обновление поставщиков ({reason})..."), flush=True)
-    _price_drops.clear()
-    _new_products.clear()
-    fresh, ok_keys, failed = [], set(), {}
-    for key in SUPPLIERS:
-        try:
-            fresh.extend(fetch_supplier(key, is_first_run=False))
-            ok_keys.add(key)
-        except Exception as ex:
-            failed[key] = str(ex)
-            print(f"  ⚠ {key}: {ex}", flush=True)
-        time.sleep(15)     # не бити по всіх сайтах одночасно; дати лімітам відпочити
-    merged = _merge_supplier_cache(fresh, ok_keys)
-    _sup_mark(bool(ok_keys))
-    try:
-        if merged:
-            _save_sup_cache()
-        _save_file_cache()
-    except Exception as e:
-        print(f"  ⚠ Supplier cache: {e}", flush=True)
-    _notify_new_products()
-    print("  💳 " + _cl("ScraperAPI сьогодні: ", "ScraperAPI today: ", "ScraperAPI сегодня: ") + f"{_scraper_state.get('used', 0)}"
-          f"/{_scraper_state.get('limit', 30)}", flush=True)
-    sale = sum(1 for p in _supplier_cache if p.get("isOnSale") and not p.get("gone"))
-    gone = sum(1 for p in _supplier_cache if p.get("gone"))
-    _notify_price_drops()
-    tail = f" | ⚠ не оновлено: {', '.join(failed)}" if failed else ""
-    print("  ✅ " + _cl("Постачальники: ", "Suppliers: ", "Поставщики: ") + f"{len(_supplier_cache)} " + _cl("товарів", "products", "товаров")
-          + " | " + _cl("знижки", "on sale", "скидки") + f": {sale} | " + _cl("зникли", "gone", "исчезли") + f": {gone}{tail}", flush=True)
-    return {"count": len(_supplier_cache), "failed": failed, "sale": sale, "gone": gone}
 
 
 def _digest_due():
@@ -2945,23 +2527,10 @@ def _mark_direct_blocked(key, secs=1800):
     _scraper_save()
 
 
-def _sup_status():
-    d = _read_json(SUP_TS_FILE, {}) or {}
-    return {"ts": int(d.get("ts") or 0),
-            "attempt": int(d.get("attempt") or d.get("ts") or 0)}
 
 
-def _sup_hours():
-    st = _read_json(SETTINGS_FILE, {}) or {}
-    try:
-        return max(1.0, float(st.get("sup_hours") or 8))
-    except Exception:
-        return 8.0
 
 
-def _sup_due():
-    s = _sup_status()
-    return (time.time() - s["attempt"]) >= _sup_hours() * 3600 or not _supplier_cache
 
 
 _quota_cache = {}       # tail -> {"ts": ..., "data": {...}}
@@ -3035,17 +2604,6 @@ def _scraper_key():
     return best
 
 
-def _sup_mark(ok):
-    d = _read_json(SUP_TS_FILE, {}) or {}
-    now = int(time.time())
-    if ok:
-        d["ts"] = now
-    d["attempt"] = now
-    d["ok"] = bool(ok)
-    try:
-        _atomic_dump(SUP_TS_FILE, d)
-    except Exception:
-        pass
 
 
 _scraper_load()
@@ -3091,110 +2649,12 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 _safe_opener = urllib.request.build_opener(_SafeRedirectHandler)
 
 
-def _smart_get(url, timeout=40, allow_scraper=True):
-    """GET: спершу напряму (безкоштовно), інакше через ScraperAPI з ротацією ключів.
-
-    Для новинок викликаємо з allow_scraper=False — перевірка має бути безкоштовною.
-    """
-    # анти-SSRF: жодних file://, localhost чи приватних IP — лише публічний http(s)
-    if not _url_public_ok(url):
-        raise ValueError("unsafe URL: дозволено лише публічний http(s)")
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-        with _safe_opener.open(req, timeout=timeout) as r:
-            return r.read()
-    except Exception:
-        if not allow_scraper:
-            raise
-    if not _scraper_allow():
-        raise RuntimeError("денний ліміт ScraperAPI")
-    key = _scraper_key()
-    if not key:
-        raise RuntimeError("немає ключів з квотою")
-    _scraper_take()
-    u = ("https://api.scraperapi.com?api_key=%s&url=%s"
-         % (key, urllib.parse.quote(url, safe="")))
-    try:
-        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}),
-                                    timeout=90) as r:
-            return r.read()
-    except Exception:
-        _ban_key(key, 900, "news")
-        raise
 
 
-def _sitemap_handles(base):
-    """{handle: lastmod} із sitemap_products_*.xml (1–2 запити на магазин)."""
-    if not _url_public_ok(base):
-        raise ValueError("unsafe supplier URL")
-    xml = _smart_get(base.rstrip("/") + "/sitemap.xml",
-                     allow_scraper=False).decode("utf-8", "replace")
-    subs = re.findall(r"<loc>\s*([^<]*sitemap_products[^<]*)</loc>", xml)
-    if not subs:
-        subs = [base.rstrip("/") + "/sitemap_products_1.xml"]
-    out = {}
-    for sm in subs[:3]:
-        try:
-            # <loc> приходить із чужого XML — перевіряємо його окремо (SSRF)
-            if not _url_public_ok(sm):
-                print(f"  ⚠ sitemap: пропущено небезпечний <loc> {str(sm)[:80]}",
-                      flush=True)
-                continue
-            body = _smart_get(sm, allow_scraper=False).decode("utf-8", "replace")
-        except Exception:
-            continue
-        for m in re.finditer(r"<loc>\s*[^<]*/products/([^<]+?)\s*</loc>"
-                             r"(?:\s*<lastmod>([^<]+)</lastmod>)?", body):
-            out[m.group(1)] = m.group(2) or ""
-    return out
 
 
-def _notify_news(new_items):
-    if not _tg_flag("new"):
-        return 0
-    """Одне повідомлення: що нового з'явилось у магазинах."""
-    if not new_items:
-        return 0
-    cfg = _tg_cfg()
-    if not (cfg.get("enabled") and cfg.get("token") and cfg.get("chat_id")
-            and cfg.get("notify_new", True)):
-        return 0
-    lines = ["🆕 <b>Нові акаунти у постачальників</b> (%d)" % len(new_items)]
-    for it in new_items[:10]:
-        lines.append("• <b>%s</b> — %s\n  %s"
-                     % (_html_mod.escape(it["title"][:70]),
-                        _html_mod.escape(it["source"]),
-                        it["url"]))
-    _tg_send("\n".join(lines))
-    return min(len(new_items), 10)
 
 
-def _notify_new_products():
-    if not _tg_flag("new"):
-        return 0
-    """Алерт про новинки, знайдені під час повного оновлення."""
-    global _new_products
-    items, _new_products = _new_products, []
-    if not items:
-        return 0
-    st0 = _read_json(SETTINGS_FILE, {}) or {}
-    if st0.get("alerts_only_my_games", True):
-        allowed = _my_games()
-        items = [x for x in items if _alert_relevant(x.get("title"), allowed)]
-        if not items:
-            return 0
-    items.sort(key=lambda x: x.get("price") or 0)
-    cfg = _tg_cfg()
-    if not (cfg.get("enabled") and cfg.get("token") and cfg.get("chat_id")
-            and cfg.get("notify_new", True)):
-        return 0
-    lines = ["🆕 <b>Нові акаунти</b> (%d)" % len(items)]
-    for it in items[:10]:
-        lines.append("• <b>%s</b> — $%.2f · %s\n  %s"
-                     % (_html_mod.escape(it["title"][:60]), float(it.get("price") or 0),
-                        _html_mod.escape(it["source"]), it["url"]))
-    _tg_send("\n".join(lines))
-    return min(len(items), 10)
 
 
 def news_check(force=False):
@@ -3243,149 +2703,6 @@ def _news_due():
 _news_load()
 
 
-def fetch_supplier(key, is_first_run=False):
-    src = SUPPLIERS[key]; products = []; page = 1
-    # «база» може прийти з налаштувань/бандла — перевіряємо перед мережею
-    if not _url_public_ok(src.get("base")):
-        raise RuntimeError(f"{src['name']}: небезпечна адреса постачальника "
-                           "(дозволено лише публічний http/https)")
-    blocked = _direct_blocked(key)
-    print(f"  {src['emoji']} {src['name']}...{' (blocked directly)' if blocked else ''}",
-          end="", flush=True)
-    while True:
-        raw_url = f"{src['base']}/products.json?limit=250&page={page}"
-        items = None
-        modes = []
-        if not blocked:
-            modes.append("direct")
-        modes.append("scraper")
-        for mode in modes:
-            is_scraper = mode == "scraper"
-            if mode == "direct":
-                _pace_direct()
-            url = raw_url
-            used_key = None
-            if is_scraper:
-                if not _scraper_allow():
-                    print(" ⛔ ScraperAPI daily limit", end="", flush=True)
-                    if page == 1:
-                        raise RuntimeError(f"{src['name']}: денний ліміт ScraperAPI")
-                    break
-                used_key = _scraper_key()
-                if not used_key:
-                    print(" ⛔ no keys with quota left", end="", flush=True)
-                    if page == 1:
-                        raise RuntimeError(f"{src['name']}: усі ключі ScraperAPI вичерпані")
-                    break
-                _scraper_take()
-                url = ("https://api.scraperapi.com?api_key=%s&url=%s"
-                       % (used_key, urllib.parse.quote(raw_url, safe="")))
-            try:
-                headers = {"User-Agent": UA, "Accept": "application/json"}
-                req = urllib.request.Request(url, headers=headers)
-                with _safe_opener.open(req, timeout=30) as resp:
-                    data = json.loads(resp.read().decode())
-                    items = data.get("products", [])
-                if is_scraper:
-                    try:
-                        st = _scraper_state.setdefault("keys", {})
-                        if not isinstance(st, dict):
-                            st = _scraper_state["keys"] = {}
-                        info = st.setdefault(used_key[-6:], {})
-                        info["used"] = int(info.get("used") or 0) + 1
-                        _scraper_save()
-                    except Exception as _e:
-                        print(f" [key-stat {_e}]", end="", flush=True)
-                break
-            except urllib.error.HTTPError as ex:
-                if not is_scraper and ex.code == 429:
-                    # 429 тримається довше за Retry-After — не чекаємо, а
-                    # блокуємо сайт на 20 хв і йдемо через ScraperAPI.
-                    # Повернення на прямий доступ робить _probe_direct() кожні 5 хв.
-                    _mark_direct_blocked(key, 1200)
-                    blocked = True
-                if is_scraper and ex.code in (401, 403, 429):
-                    _ban_key(used_key, 1800, "HTTP %s" % ex.code)
-                print(f" ⚠{'[ScraperAPI]' if is_scraper else '[direct]'}HTTP {ex.code}",
-                      end="", flush=True)
-            except Exception as ex:
-                # бан лише за мережеві збої, не за помилки обліку
-                if is_scraper and isinstance(ex, (urllib.error.URLError, TimeoutError,
-                                                  ConnectionError, OSError)):
-                    _ban_key(used_key, 900, str(ex)[:40])
-                print(f" ⚠{'[ScraperAPI]' if is_scraper else '[direct]'}{str(ex)[:40]}",
-                      end="", flush=True)
-        if items is None:
-            print(f" ❌ page {page} failed", end="", flush=True)
-            # ANY failed page means this supplier scan is incomplete. Never mark
-            # the remaining catalogue as "gone" just because page 3 failed
-            # (429 / ScraperAPI daily limit). This caused 254 Genshin products
-            # to disappear on 2026-11-28.
-            raise RuntimeError(f"{src['name']}: сторінка {page} не завантажилась (блок/ScraperAPI)")
-        if not items: break
-        for p in items:
-            v = (p.get("variants") or [{}])[0]
-            try: price = round(float(str(v.get("price","0")).replace(",",".")), 2)
-            except Exception: price = 0.0
-            try: comp = round(float(str(v.get("compare_at_price","0") or "0").replace(",",".")), 2)
-            except Exception: comp = 0.0
-            sale  = comp > 0 and comp > price
-            avail = any(x.get("available") for x in p.get("variants", []))
-            raw_id = p.get("id") or p.get("handle") or p.get("title") or "?"
-            pid = f"{key}_{raw_id}"
-            now_ts = int(time.time())
-            prev = _supplier_seen.get(pid)
-            if not prev:
-                if not is_first_run:
-                    _new_products.append({
-                        "title": (p.get("title") or "")[:70], "price": price,
-                        "source": src["name"],
-                        "url": f"{src['base']}/products/{p.get('handle','')}"})
-                # Новий товар: якщо перший запуск — seen_at=0 (не показуємо як нове)
-                _supplier_seen[pid] = {
-                    "seen_at": now_ts if not is_first_run else 0,
-                    "updated_at": 0,
-                    "price": price, "available": avail
-                }
-            else:
-                if prev.get("price") != price or prev.get("available") != avail:
-                    prev["updated_at"] = now_ts
-                    old_price = float(prev.get("price") or 0)
-                    if old_price and price != old_price:
-                        hist = prev.get("history") or []
-                        hist.append([now_ts, price])
-                        prev["history"] = hist[-20:]
-                        if price < old_price * 0.9:       # падіння ≥10%
-                            _price_drops.append({
-                                "id": pid, "title": p.get("title", "")[:70],
-                                "old": round(old_price, 2), "new": round(price, 2),
-                                "pct": (price / old_price - 1) * 100,
-                                "source": src["name"], "url": f"{src['base']}/products/{p.get('handle','')}",
-                            })
-                    prev["price"] = price
-                    prev["available"] = avail
-            seen_info = _supplier_seen[pid]
-            products.append({
-                "id": pid, "title": p.get("title",""),
-                "url": f"{src['base']}/products/{p.get('handle','')}",
-                "source": key, "sourceName": src["name"],
-                "sourceColor": src["color"], "sourceEmoji": src["emoji"],
-                "price": price, "comparePrice": comp,
-                "isOnSale": sale,
-                "discount": max(0, min(99, round((1-price/comp)*100))) if sale and comp else 0,
-                "available": avail,
-                "seen_at": seen_info["seen_at"],
-                "updated_at": seen_info["updated_at"],
-                "last_seen": now_ts,
-                "gone": False,
-            })
-        print(".", end="", flush=True)
-        if len(items) < 250: break
-        page += 1
-        if page > 15: break
-        time.sleep(4.0 + random.uniform(0, 1.5))   # повільніше = менше 429
-    print(f" ✓{len(products)}")
-    return products
 
 
 # ─────────────────────────────────────────────────
@@ -3406,24 +2723,8 @@ _REGION_WORDS = {"global", "eu", "na", "asia", "jp", "kr", "europe", "america",
                  "sea", "ru", "tr", "cn"}
 
 
-def _supplier_counts():
-    """Кількість products по джерелах (без «зниклих»)."""
-    return {k: sum(1 for x in _supplier_cache
-                   if x.get("source") == k and not x.get("gone")) for k in SUPPLIERS}
 
 
-def _supplier_sort(items, sort):
-    if sort == "pa":
-        return sorted(items, key=lambda p: p.get("price") or 0)
-    if sort == "pd":
-        return sorted(items, key=lambda p: -(p.get("price") or 0))
-    if sort == "sale":
-        return sorted(items, key=lambda p: -(1 if p.get("isOnSale") else 0))
-    if sort == "new":
-        return sorted(items, key=lambda p: -(p.get("seen_at") or 0))
-    if sort == "updated":
-        return sorted(items, key=lambda p: -(p.get("updated_at") or 0))
-    return items
 
 
 def _title_parts(title):
@@ -3451,56 +2752,6 @@ def _cmp_core(pid):
     return _title_parts(p.get("title")) if p else ("", [])
 
 
-def _build_compare_index():
-    """Індекс «та сама гра» + карта «де дешевше» — після кожного оновлення.
-
-    Без індексу порівняння 1571 товару було б O(n²) на кожен запит; з індексом
-    по першому слову назви — кілька тисяч порівнянь.
-    """
-    global _cheaper_map, _cmp_index, _cmp_parts
-    index, parts = {}, {}
-    for p in (_supplier_cache or []):
-        if p.get("gone"):
-            continue
-        r, core = _title_parts(p.get("title"))
-        if len(core) < 2:
-            continue
-        parts[p.get("id")] = (r, core)
-        index.setdefault(core[0], []).append(p)
-    cheaper = {}
-    for p in (_supplier_cache or []):
-        pid = p.get("id")
-        info = parts.get(pid)
-        if not info or p.get("gone"):
-            continue
-        r_me, core_me = info
-        p_me = float(p.get("price") or 0)
-        if p_me <= 0:
-            continue
-        best = None
-        for q in index.get(core_me[0], []):
-            if q is p or q.get("source") == p.get("source"):
-                continue
-            info_q = parts.get(q.get("id"))
-            if not info_q:
-                continue
-            r_q, core_q = info_q
-            if r_me and r_q and r_me != r_q:
-                continue
-            inter = len(set(core_me) & set(core_q))
-            score = inter / max(1, len(set(core_me) | set(core_q)))
-            if inter < 3 or score < 0.5:
-                continue
-            p_q = float(q.get("price") or 0)
-            if p_q <= 0 or max(p_me, p_q) / min(p_me, p_q) > 1.8:
-                continue
-            if best is None or p_q < best[0]:
-                best = (p_q, q.get("sourceName"), q.get("id"))
-        if best and best[0] < p_me - 0.01:
-            cheaper[pid] = {"price": round(best[0], 2), "sourceName": best[1] or "",
-                            "id": best[2], "diff": round(best[0] - p_me, 2)}
-    _cmp_index, _cmp_parts, _cheaper_map = index, parts, cheaper
-    return len(cheaper)
 
 
 def _my_game_tokens(min_sales=None, max_catalog_pct=0.05):
@@ -3554,85 +2805,8 @@ def _alert_relevant(text, allowed):
     return _game_of(text) in allowed
 
 
-def _notify_price_drops():
-    if not _tg_flag("price"):
-        return 0
-    """Одне агреговане повідомлення про зниження цін після оновлення."""
-    global _price_drops
-    drops, _price_drops = _price_drops, []
-    if not drops:
-        return 0
-    cfg = _tg_cfg()
-    if not (cfg.get("enabled") and cfg.get("token") and cfg.get("chat_id")
-            and cfg.get("notify_price", True)):
-        return 0
-    st = _read_json(SETTINGS_FILE, {}) or {}
-    if st.get("alerts_only_my_games", True):
-        allowed = _my_games()
-        before = len(drops)
-        drops = [d for d in drops if _alert_relevant(d.get("title"), allowed)]
-        if before != len(drops):
-            print(f"  💸 price drops: {before} → {len(drops)} (my games filter)", flush=True)
-    if not drops:
-        return 0
-    top = sorted(drops, key=lambda d: d.get("pct", 0))[:10]
-    lines = [f"💸 <b>Ціна впала</b> ({len(drops)} шт.)"]
-    for d in top:
-        lines.append("• %s: $%.2f → $%.2f (%+.0f%%) — %s"
-                     % (_html_mod.escape(d.get("title", "")[:60]), d.get("old", 0),
-                        d.get("new", 0), d.get("pct", 0),
-                        _html_mod.escape(d.get("source", ""))))
-    res = _tg_send("\n".join(lines))
-    if res.get("ok"):
-        print(f"  📉 TG: {len(top)} price drops", flush=True)
-    return len(top)
 
 
-def _compare_products(pid, limit=12):
-    """Той самий товар в інших магазинах: та сама гра, регіон і схожа ціна.
-
-    Поріг підібрано на реальному каталозі (2116 products): без нього 95%
-    «збігів» були різними іграми через спільні слова-маркетинг.
-    """
-    me = next((p for p in (_supplier_cache or []) if p.get("id") == pid), None)
-    if not me:
-        return {"ok": False, "error": "товар не знайдено"}
-    r_me, core_me = _cmp_core(pid)
-    if len(core_me) < 2:
-        return {"ok": True, "product": _cmp_product(me), "matches": [], "best": None}
-    p_me = float(me.get("price") or 0)
-    candidates = _cmp_index.get(core_me[0]) if _cmp_index else (_supplier_cache or [])
-    scored = []
-    for p in candidates or []:
-        if p.get("id") == me.get("id") or p.get("gone"):
-            continue
-        if p.get("source") == me.get("source"):
-            continue                       # шукаємо саме в інших магазинах
-        r_p, core_p = _cmp_core(p.get("id"))
-        if len(core_p) < 2:
-            continue
-        if r_me and r_p and r_me != r_p:
-            continue
-        if not (core_me[0] == core_p[0] or core_me[0] in " ".join(core_p[:2])
-                or core_p[0] in " ".join(core_me[:2])):
-            continue
-        inter = len(set(core_me) & set(core_p))
-        score = inter / max(1, len(set(core_me) | set(core_p)))
-        if inter < 3 or score < 0.5:
-            continue
-        p_p = float(p.get("price") or 0)
-        if p_me > 0 and p_p > 0 and max(p_me, p_p) / min(p_me, p_p) > 1.8:
-            continue                       # $1 і $50 — це різні товари
-        scored.append((score, p))
-    scored.sort(key=lambda x: (-x[0], x[1].get("price") or 0))
-    matches = []
-    for score, p in scored[:limit]:
-        m = _cmp_product(p)
-        m["match"] = round(score * 100)
-        m["diff"] = round((p.get("price") or 0) - p_me, 2)
-        matches.append(m)
-    best = min(matches, key=lambda m: m.get("price") or 0) if matches else None
-    return {"ok": True, "product": _cmp_product(me), "matches": matches, "best": best}
 
 
 def _cmp_product(p):
@@ -3673,42 +2847,6 @@ def _notify_restock(items, limit=5):
         return 0
 
 
-def _merge_supplier_cache(fresh, ok_keys):
-    """Свіжі дані + старі для тих сайтів, що не відповіли, + маркери зниклих."""
-    global _supplier_cache
-    if not SUPPLIERS:
-        return _supplier_cache or []
-    now = int(time.time())
-    old = _supplier_cache or []
-    old_by_key = {k: [p for p in old if p.get("source") == k] for k in SUPPLIERS}
-    fresh_ids = {p.get("id") for p in fresh}
-    restocked = [p for k in SUPPLIERS for p in old_by_key.get(k) or []
-                 if p.get("gone") and p.get("id") in fresh_ids]
-    merged = list(fresh)
-    for key in SUPPLIERS:
-        for p in old_by_key.get(key) or []:
-            if p.get("id") in fresh_ids:
-                continue
-            if key not in ok_keys:
-                merged.append(p)              # сайт не відповів — не вважаємо зниклим
-                continue
-            if p.get("gone"):
-                if now - int(p.get("gone_at") or now) <= GONE_TTL:
-                    merged.append(p)          # ще показуємо як «зникло»
-                continue
-            last_seen = int(p.get("last_seen") or p.get("seen_at") or 0)
-            if last_seen and now - last_seen > 30 * 86400:
-                continue                      # давно не бачили — не маркуємо
-            merged.append({**p, "gone": True, "gone_at": now, "available": False,
-                           "was_price": p.get("price"), "last_seen": last_seen or now})
-    _supplier_cache = merged
-    if restocked:
-        _notify_restock(restocked)
-    try:
-        _build_compare_index()
-    except Exception as e:
-        print(f"  ⚠ Compare index: {e}", flush=True)
-    return merged
 
 
 _AN_GAMES = [
@@ -4153,41 +3291,6 @@ def _ip_is_blocked(ip):
     return any(addr in net for net in _BLOCKED_NETS_V6)
 
 
-def _url_public_ok(url):
-    """Чи безпечно робити HTTP-запит на цей URL (анти-SSRF).
-
-    Дозволені лише схеми http/https, без userinfo; хост не може бути
-    localhost/приватним/loopback/link-local/metadata IP (у т.ч. після DNS).
-    """
-    try:
-        u = urllib.parse.urlsplit(str(url or "").strip())
-    except Exception:
-        return False
-    if u.scheme not in ("http", "https") or not u.hostname:
-        return False
-    if u.username or u.password:
-        return False
-    try:
-        host = u.hostname.strip().lower().rstrip(".")
-    except Exception:
-        return False
-    if not host or host in _BLOCKED_HOSTNAMES:
-        return False
-    if host.endswith((".local", ".internal", ".localhost")):
-        return False
-    try:
-        ipaddress.ip_address(host)
-        return not _ip_is_blocked(host)
-    except ValueError:
-        pass
-    try:
-        infos = socket.getaddrinfo(host, u.port or (443 if u.scheme == "https" else 80),
-                                   proto=socket.IPPROTO_TCP)
-    except Exception:
-        return False
-    if not infos:
-        return False
-    return all(not _ip_is_blocked(info[4][0]) for info in infos)
 
 
 _SESSION_KEY_CACHE = ""
@@ -4196,46 +3299,8 @@ _RECOVERY_REQUESTS = {}
 _RECOVERY_CONFIRMS = {}     # невдалі /confirm-спроби (окремо від /request)
 
 
-def _csrf_key():
-    """Random persisted key for CSRF/device/team cookies (not the password)."""
-    global _SESSION_KEY_CACHE
-    if _SESSION_KEY_CACHE:
-        return _SESSION_KEY_CACHE.encode("utf-8")
-    sec = _read_json(SECRETS_FILE, {}) or {}
-    key = str(sec.get("session_key") or "")
-    if not key:
-        import secrets as _secrets
-        key = _secrets.token_urlsafe(32)
-        sec["session_key"] = key
-        _atomic_dump(SECRETS_FILE, sec)
-        try:
-            os.chmod(SECRETS_FILE, 0o600)
-        except OSError:
-            pass
-    _SESSION_KEY_CACHE = key
-    return key.encode("utf-8")
 
 
-def _revoke_sessions(extra=None):
-    """Інвалідує ВСІ gt_device/gt_member сесії: +1 device_version + новий session_key.
-
-    Використовується при зміні пароля, виході та відновленні пароля. Повертає
-    новий session_key. Викликати з-під _WRITE_LOCK (він RLock — вкладеність ок).
-    """
-    global _SESSION_KEY_CACHE
-    with _WRITE_LOCK:
-        sec = _read_json(SECRETS_FILE, {}) or {}
-        try:
-            ver = int(sec.get("device_version") or 0) + 1
-        except (TypeError, ValueError):
-            ver = 1
-        key = os.urandom(32).hex()
-        upd = {"device_version": ver, "session_key": key}
-        if extra:
-            upd.update(extra)
-        _save_secrets(upd)
-        _SESSION_KEY_CACHE = key
-        return key
 
 
 def _csrf_token():
@@ -4359,25 +3424,6 @@ def _cl(uk, en, ru=None):
     return uk
 
 
-def _lan_ips():
-    ips = set()
-    try:
-        import socket as _sock
-        for info in _sock.getaddrinfo(_sock.gethostname(), None):
-            ip = info[4][0]
-            if "." in ip and not ip.startswith(("127.", "169.254.")):
-                ips.add(ip)
-    except Exception:
-        pass
-    try:
-        import socket as _sock
-        s = _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ips.add(s.getsockname()[0])
-        s.close()
-    except Exception:
-        pass
-    return sorted(ips)
 
 
 def _mobile_info(handler):
@@ -5192,51 +4238,12 @@ def _admin_page(csrf):
             "</body>") % (len(d["keys"]), bound, revoked, total, "".join(rows), "".join(prows))
 
 
-def _team_load():
-    d = _read_json(TEAM_FILE, {}) or {}
-    if not isinstance(d, dict):
-        d = {}
-    d.setdefault("members", [])
-    d.setdefault("invites", [])
-    return d
 
 
-def _team_save(d):
-    _atomic_dump(TEAM_FILE, d)
 
 
-def _team_member_from_cookie(handler):
-    raw = (handler._cookie("gt_member") or "").strip()
-    if not raw or raw.count(".") != 2:
-        return None
-    mid, ts, sig = raw.split(".")
-    if not mid or not ts.isdigit():
-        return None
-    want = hmac.new(_csrf_key(), ("member|" + mid + "|" + ts).encode("utf-8"),
-                    "sha256").hexdigest()[:24]
-    if not hmac.compare_digest(sig, want):
-        return None
-    if time.time() - int(ts) > 30 * 86400:
-        return None
-    d = _team_load()
-    m = next((x for x in d["members"] if x.get("id") == mid and x.get("active")), None)
-    if m:
-        _now = int(time.time())
-        _prev = int(m.get("last_seen") or 0)
-        if _now - _prev >= 300:          # не пишемо файл на кожен запит
-            m["last_seen"] = _now
-            try:
-                _team_save(d)
-            except Exception:
-                pass
-    return m
 
 
-def _team_cookie_for(mid):
-    ts = str(int(time.time()))
-    sig = hmac.new(_csrf_key(), ("member|" + mid + "|" + ts).encode("utf-8"),
-                   "sha256").hexdigest()[:24]
-    return mid + "." + ts + "." + sig
 
 
 def _license_register_remote(key, instance_id):
@@ -5562,49 +4569,6 @@ def _tokens_check():
     return out
 
 
-def _startup_supplier_refresh(allow_network=True):
-    """Оновлення постачальників у фоні — вже після старту сервера."""
-    global _supplier_cache
-    try:
-        last_ts = 0
-        try:
-            with open(SUP_TS_FILE, encoding="utf-8") as f:
-                last_ts = int(json.load(f).get("ts", 0) or 0)
-        except Exception:
-            pass
-        now_ts = int(time.time())
-        st = _sup_status()
-        if not _sup_due() and _supplier_cache:
-            print("  📦 " + _cl("Постачальники: кеш ", "Suppliers: cache ", "Поставщики: кэш ") + f"{len(_supplier_cache)} " + _cl("товарів", "products", "товаров") + " "
-                  f"(оновлено {max(0, (now_ts - st['ts']) // 60)} хв тому, "
-                  f"інтервал {int(_sup_hours())} год)", flush=True)
-            return
-        if not allow_network:
-            return
-        print("\n  📦 " + _cl("Завантажую постачальників у фоні (дашборд уже працює)...", "Loading suppliers in background (dashboard is ready)...", "Загружаю поставщиков в фоне (дашборд уже работает)..."), flush=True)
-        is_first_run = len(_supplier_seen) == 0
-        _price_drops.clear()
-        fresh, ok_keys = [], set()
-        for key in SUPPLIERS:
-            try:
-                fresh.extend(fetch_supplier(key, is_first_run))
-                ok_keys.add(key)
-            except Exception as ex:
-                print(f"  ⚠ {key}: {ex}", flush=True)
-        if ok_keys:
-            _merge_supplier_cache(fresh, ok_keys)
-            _sup_mark(True)
-            _save_file_cache()
-            _save_sup_cache()
-        else:
-            _sup_mark(False)
-        _notify_price_drops()
-        sale = sum(1 for p in _supplier_cache if p.get("isOnSale") and not p.get("gone"))
-        gone = sum(1 for p in _supplier_cache if p.get("gone"))
-        print(f"\n  ✅ Suppliers: {len(_supplier_cache)} products | 🔥 Sale: {sale}"
-              f" | 🗑 gone: {gone}\n", flush=True)
-    except Exception as e:
-        print(f"  ⚠ Suppliers: {e}", flush=True)
 
 
 def _maybe_auto_add_order(item):
@@ -5745,188 +4709,6 @@ ledger_telegram.bind(globals(), ['SECRETS_FILE', 'SETTINGS_FILE', 'TG_FILE', '_D
 ledger_provision.bind(globals(), ['CLIENTS_FILE', '_BASE_DIR', '_CLIENT_NAME_RE', '_ID_RE', '_SUBDOMAIN_LABEL_RE', '_atomic_dump', '_read_json'])
 
 
-def main():
-    global AUTH_MODE, BIND
-    # Старі інсталяції (без auth_enabled), але з паролем у .gt_secrets.json,
-    # мусять лишатися закритими після оновлення.
-    if not (os.environ.get("GT_AUTH") or "").strip():
-        try:
-            _st0 = _read_json(SETTINGS_FILE, {}) or {}
-            _sec0 = _read_json(SECRETS_FILE, {}) or {}
-            if "auth_enabled" not in _st0 and str(_sec0.get("auth_pass") or "").strip():
-                AUTH_MODE = "basic"
-        except Exception:
-            pass
-    try:
-        _apply_fee_profiles(_read_json(SETTINGS_FILE, {}) or {})
-    except Exception:
-        pass
-    _load_extra_suppliers()
-    global _SCHEME
-    # CLI для cron/обслуговування:
-    #   python3 game_tracker.py --backup       (зробити бекап і вийти)
-    #   python3 game_tracker.py --check-gmail  (одна перевірка пошти і вийти)
-    if "--backup" in sys.argv:
-        _load_file_cache()
-        _load_sup_cache()
-        res = do_backup()
-        print(json.dumps({"files": res.get("files"), "cloud": res.get("cloud")},
-                         ensure_ascii=False))
-        return 0
-    if "--check-gmail" in sys.argv:
-        print(json.dumps(check_gmail(), ensure_ascii=False))
-        return 0
-
-    public_bind = BIND not in ("127.0.0.1", "localhost", "::1")
-    if AUTH_MODE == "off" and public_bind:
-        if os.environ.get("GT_ALLOW_OPEN") == "1":
-            print("=" * 60)
-            print("  ⚠  No password + GT_ALLOW_OPEN=1 on " + str(BIND) + " — anyone who reaches this port can open it.")
-            print("     Use only on a trusted local network.")
-            print("=" * 60)
-        else:
-            # Безпечний дефолт: без пароля назовні не слухаємо.
-            BIND = "127.0.0.1"
-            public_bind = False
-            print("=" * 60)
-            print("  ❌ No password + public bind requested — refusing to expose the dashboard.")
-            print("     Listening on 127.0.0.1 only. Set a password in ⚙ → Password,")
-            print("     or force open access on a trusted LAN with GT_ALLOW_OPEN=1.")
-            print("=" * 60)
-    elif not AUTH_PASS and not AUTH_HASH and AUTH_MODE != "off":
-        print("  ❌ Empty password in .gt_secrets.json — that opens the dashboard to everyone.")
-        print("     Set auth_pass (min 8 chars) and start again.")
-        return 2
-
-    weak_pass = (AUTH_PASS == "gametracker2026") or (not AUTH_HASH and len(AUTH_PASS) < 8)
-    if AUTH_MODE != "off" and public_bind and weak_pass and os.environ.get("GT_ALLOW_WEAK_PASS") != "1":
-        print("=" * 60)
-        print("  ❌ Public access with a weak/default password — stopping.")
-        print(f"     Listening on {BIND}:{PORT}, but the password is default or shorter than 8 chars.")
-        print('     1) у .gt_secrets.json задай:  "auth_pass": "довгий-унікальний-пароль"')
-        print("     2) start it again")
-        print("     Temporarily allow: GT_ALLOW_WEAK_PASS=1")
-        print("=" * 60)
-        return 3
-
-    print("=" * 60)
-    print("  ▲  Ledger v" + APP_VERSION)
-    print("  📊 " + _cl("Угоди · Канали · Склад · Аналітика · Бекапи",
-                        "Deals · Channels · Stock · Analytics · Backups",
-                        "Сделки · Каналы · Склад · Аналитика · Бэкапы"))
-    print("=" * 60 + "\n")
-
-    if AUTH_MODE == "off":
-        _open_msg = (_cl("Без пароля — відкритий доступ (задай у ⚙ → Пароль)",
-                         "No password — open access (set one in ⚙ → Password)",
-                         "Без пароля — открытый доступ (задай в ⚙ → Пароль)")
-                     if public_bind else
-                     _cl("Без пароля — лише локально, назовні не слухаємо",
-                         "No password — local access only, not exposed",
-                         "Без пароля — только локально, наружу не слушаем"))
-        print("  🔓 " + _open_msg
-              + (" · " + _cl("заголовок Access обов'язковий", "Access header required", "заголовок Access обязателен") if REQUIRE_ACCESS else ""))
-    else:
-        print("  🔐 " + _cl("Пароль увімкнено — вхід лише після логіна",
-                        "Password enabled — login required",
-                        "Пароль включён — вход только после логина"))
-    print()
-
-    _load_file_cache()
-    _load_sup_cache()
-    _inv_load()
-    _load_gmail_state()
-    try:
-        if _supplier_cache:
-            n = _build_compare_index()
-            print(f"  ⚖ Compare index: {len(_supplier_cache)} products, "
-                  f"дешевше в інших: {n}", flush=True)
-    except Exception as e:
-        print(f"  ⚠ Compare index: {e}", flush=True)
-
-    Handler.html_bytes = _render_html().encode("utf-8")
-    if b"__CSP_NONCE__" not in Handler.html_bytes:
-        print("  ❌ ui.py без nonce-плейсхолдера: script-src 'self' заблокує всі "
-              "inline-скрипти (порожня сторінка). Перевір, що ui.py відповідає "
-              "CSP-релізу.", flush=True)
-    try:
-        srv = _BoundedHTTPServer((BIND, PORT), Handler)
-    except OSError as e:
-        print(f"  ❌ Could not bind {BIND}:{PORT} — {e}")
-        print("     Close the other tracker instance or set PORT=8766")
-        return 1
-
-    scheme = "http"
-    opts = _https_opts()
-    if opts:
-        try:
-            import ssl
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(opts[0], opts[1])
-            srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-            scheme = "https"
-        except Exception as e:
-            print(f"  ⚠ HTTPS did not start: {e}", flush=True)
-    elif (_read_json(SETTINGS_FILE, {}) or {}).get("https_enabled"):
-        print("  ⚠ HTTPS enabled but cert/key not found — running over HTTP", flush=True)
-    _SCHEME = scheme
-
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=_backup_loop, daemon=True).start()
-    threading.Thread(target=_bg_loop, daemon=True).start()
-    threading.Thread(target=_gmail_loop, daemon=True).start()
-    threading.Thread(target=_tg_bot_loop, daemon=True).start()
-    threading.Thread(target=_watchdog_loop, daemon=True).start()
-    threading.Thread(target=_agent_watchdog_loop, daemon=True).start()
-    threading.Thread(target=_online_loop, daemon=True).start()
-    threading.Thread(target=_fx_usd_cny_loop, daemon=True).start()
-    threading.Thread(target=_currency_rate_loop, daemon=True).start()
-    threading.Thread(target=_funpay_orders_loop, daemon=True).start()
-    threading.Thread(target=_client_backup_loop, daemon=True).start()
-    threading.Thread(target=_monitor_loop, daemon=True).start()
-    threading.Thread(target=_startup_supplier_refresh,
-                     kwargs={"allow_network": os.environ.get("GT_NO_SUPPLIERS") != "1"},
-                     daemon=True).start()
-
-    local_ip = _LOCAL_IP or "localhost"
-    url = f"{scheme}://localhost:{PORT}"
-    print(f"  🌐  {url}")
-    if public_bind:
-        print(f"  🌍  Listening on {BIND}:{PORT} — reachable from outside")
-        if BIND not in ("127.0.0.1", "localhost", "::1"):
-            print(f"  📱  Phone URL: {scheme}://{local_ip}:{PORT}")
-    elif _is_private_ip(local_ip):
-        if BIND not in ("127.0.0.1", "localhost", "::1"):
-            print(f"  📱  Phone (WiFi): {scheme}://{local_ip}:{PORT}")
-    else:
-        print(f"  🖥  Local: {url} — expose it through nginx/domain")
-    if public_bind and scheme == "https":
-        print("  🔒  HTTPS enabled")
-    elif public_bind:
-        print("  ⚠  No HTTPS: password and data travel in clear text.")
-        print("      Add nginx/Cloudflare with TLS in front, or enable HTTPS in ⚙ → Security.")
-    if _gmail_configured():
-        print("  📧  Gmail: enabled (checking every 2 min)")
-    else:
-        print("  📧  " + _cl("Gmail: не налаштовано (⚙ → Gmail)",
-                        "Gmail: not configured (⚙ → Gmail)",
-                        "Gmail: не настроен (⚙ → Gmail)"))
-    print("  " + _cl("Ctrl+C — зупинити", "Ctrl+C — stop", "Ctrl+C — остановить") + "\n" + "-" * 60)
-    if os.environ.get("GT_NO_BROWSER") != "1" and sys.stdout.isatty():
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("\n👋 Bye!")
-        try:
-            srv.shutdown()
-        except Exception:
-            pass
-    return 0
 
 
 if __name__ == "__main__":

@@ -116,6 +116,7 @@ def test_mail_classifier():
     import importlib.util
     spec = importlib.util.spec_from_file_location("gt_unit", os.path.join(BASE, "game_tracker.py"))
     gt = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = gt
     spec.loader.exec_module(gt)
     cases = [
         ("no-reply@eldorado.gg", "Your order is now marked as Received", "marked as Received", "status"),
@@ -385,6 +386,7 @@ def main():
         import importlib.util as _ilp
         _spp = _ilp.spec_from_file_location("gt_prof", os.path.join(BASE, "game_tracker.py"))
         gtp = _ilp.module_from_spec(_spp)
+        sys.modules[_spp.name] = gtp
         _spp.loader.exec_module(gtp)
         # ELDORADO: profit = price - fee - buy, якщо profit не заданий
         _r = gtp._clean_ed([{"date": "2026-11-23", "title": "x", "price": 12, "buy": 5, "fee": 1.2}])[0]
@@ -403,6 +405,7 @@ def main():
         import importlib.util as _ilt
         _sp2 = _ilt.spec_from_file_location("gt_tg", os.path.join(BASE, "game_tracker.py"))
         gtt = _ilt.module_from_spec(_sp2)
+        sys.modules[_sp2.name] = gtt
         _sp2.loader.exec_module(gtt)
         check("продажі увімкнено типово", gtt._tg_flag("order") is True)
         check("повідомлення увімкнено типово", gtt._tg_flag("message") is True)
@@ -424,6 +427,7 @@ def main():
         import importlib.util as _ilu
         _sp = _ilu.spec_from_file_location("gt_val", os.path.join(BASE, "game_tracker.py"))
         gtv = _ilu.module_from_spec(_sp)
+        sys.modules[_sp.name] = gtv
         _sp.loader.exec_module(gtv)
         check("_is_date('') → False", gtv._is_date("") is False)
         check("_is_date('2026-11-21') → True", gtv._is_date("2026-11-21") is True)

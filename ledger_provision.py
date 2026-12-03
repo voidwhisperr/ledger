@@ -43,6 +43,8 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
     for f in ("game_tracker.py", "ui.py", "license.py", "platforms.py",
               "ledger_fx.py", "ledger_mailparse.py", "ledger_reports.py",
               "ledger_backup.py", "ledger_telegram.py", "ledger_provision.py",
+              "ledger_gmail.py", "ledger_suppliers.py", "ledger_auth.py",
+              "ledger_main.py", "ledger_net.py",
               "taobao.py", "taobao_core.py", "taobao_collector.py", "remote_proxy.py"):
         sp = os.path.join(src, f)
         if os.path.exists(sp):

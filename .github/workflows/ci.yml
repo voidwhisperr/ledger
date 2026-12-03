@@ -38,7 +38,7 @@ jobs:
       - name: Install test deps
         run: pip install cryptography pytest
       - name: Compile
-        run: python -m py_compile game_tracker.py ui.py license.py ledger_fx.py ledger_mailparse.py ledger_reports.py ledger_backup.py ledger_telegram.py ledger_provision.py desktop.py platforms.py taobao_collector.py
+        run: python -m py_compile game_tracker.py ui.py license.py ledger_*.py desktop.py platforms.py taobao_collector.py
       - name: License unit tests
         run: python -m pytest -q tests/test_license.py
       - name: Fee regression tests
