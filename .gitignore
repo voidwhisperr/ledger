@@ -29,3 +29,5 @@ scripts/csp/smoke-*.json
 scripts/csp/shots/
 scripts/csp/inventory.json
 scripts/csp/__pycache__/
+# PyInstaller output
+dist/
