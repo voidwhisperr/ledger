@@ -495,8 +495,11 @@ def _inv_clean(items):
         status = str(r.get("status") or "in_stock")
         if status not in INV_STATUSES:
             status = "in_stock"
+        _d = str(r.get("date") or "")[:10]
+        if not _is_date(_d):
+            _d = datetime.date.today().isoformat()
         out.append({
-            "id": str(rid)[:64], "date": str(r.get("date") or datetime.date.today().isoformat())[:10],
+            "id": str(rid)[:64], "date": _d,
             "title": title, "game": str(r.get("game") or "")[:60],
             "cost": cost, "source": str(r.get("source") or "")[:60],
             "status": status, "sale_id": r.get("sale_id") or "",

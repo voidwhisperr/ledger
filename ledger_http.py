@@ -28,18 +28,6 @@ def _G():
     return mod
 
 
-def _finite(o):
-    """Прибирає NaN/±Infinity: json.dumps(allow_nan=False) інакше падає,
-    а браузерний JSON.parse не читає такі літерали."""
-    if isinstance(o, float):
-        return o if math.isfinite(o) else 0.0
-    if isinstance(o, dict):
-        return {k: _finite(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [_finite(v) for v in o]
-    return o
-
-
 def _path_under(path, prefix):
     """True when path is the prefix itself or sits below it on a segment boundary.
 
@@ -383,14 +371,46 @@ class HttpMixin:
         return _G()._team_member_from_cookie(self)
 
 
+    def _cf_access_ok(self):
+        """Cloudflare Access: запит має прийти від cloudflared на loopback.
+
+        Cf-Access-* заголовки можна підробити, якщо порт доступний в обхід
+        тунелю, тому вимагаємо loopback-peer + email + JWT-заголовок
+        (повну перевірку підпису JWT робить cloudflared). Якщо заданий
+        GT_ORIGIN_SECRET — додатково вимагаємо збіг X-Origin-Secret.
+        """
+        try:
+            peer = str(self.client_address[0] or "")
+        except Exception:
+            peer = ""
+        if peer not in ("127.0.0.1", "::1"):
+            return False
+        email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
+        jwt = (self.headers.get("Cf-Access-Jwt-Assertion") or "").strip()
+        if not email or not jwt:
+            return False
+        secret = (os.environ.get("GT_ORIGIN_SECRET") or "").strip()
+        if secret:
+            got = (self.headers.get("X-Origin-Secret") or "").strip()
+            if not got or not hmac.compare_digest(got.encode("utf-8"),
+                                                  secret.encode("utf-8")):
+                return False
+        allow = (os.environ.get("GT_ACCESS_EMAILS") or "").strip()
+        if allow:
+            allowed = {e.strip().lower() for e in allow.split(",") if e.strip()}
+            if email.lower() not in allowed:
+                return False
+        if email not in _G()._access_seen:
+            _G()._access_seen.add(email)
+            print(f"  🌐 Cloudflare Access: login {email}", flush=True)
+        return True
+
+
     def _role(self):
         if _G().AUTH_MODE == "off":
             return "owner"
         if _G().AUTH_MODE == "cloudflare":
-            # _require_auth() уже перевірив Cf-Access-* + X-Origin-Secret
-            # (GT_ORIGIN_SECRET); після цього запит — власник, інакше режим
-            # Cloudflare Access завжди падав на _role_gate() з 401.
-            return "owner"
+            return "owner" if self._cf_access_ok() else "guest"
         if self._device_ok_owner() or self._auth_ok():
             return "owner"
         m = self._member()
@@ -587,39 +607,16 @@ class HttpMixin:
             return True
         if _G().AUTH_MODE != "off" and self._device_ok():
             return True          # вже входили з цього пристрою
-        # Режим «за Cloudflare Access»: пароль не питаємо, але (за бажанням)
-        # вимагаємо заголовок, який Cloudflare додає лише після входу в Access.
-        if _G().AUTH_MODE in ("off", "cloudflare"):
-            if _G().REQUIRE_ACCESS or _G().AUTH_MODE == "cloudflare":
-                # An unsigned Cf-Access-* email header is not proof of identity:
-                # anything that can reach the origin can forge it. Cloudflare
-                # Access must also inject a per-deployment origin secret.
-                email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
-                if not email:
-                    self._send(403, "text/plain",
-                               b"403 Forbidden - only via Cloudflare Access")
-                    return False
-                secret = (os.environ.get("GT_ORIGIN_SECRET") or "").strip()
-                if not secret:
-                    self._send(403, "text/plain",
-                               b"403 Forbidden - GT_ORIGIN_SECRET is not configured; "
-                               b"refusing to trust the email header alone")
-                    return False
-                got = (self.headers.get("X-Origin-Secret") or "").strip()
-                if not got or not hmac.compare_digest(got.encode("utf-8"),
-                                                      secret.encode("utf-8")):
-                    self._send(403, "text/plain", b"403 Forbidden - bad origin secret")
-                    return False
-                allow = (os.environ.get("GT_ACCESS_EMAILS") or "").strip()
-                if allow:
-                    allowed = {e.strip().lower() for e in allow.split(",") if e.strip()}
-                    if email.lower() not in allowed:
-                        self._send(403, "text/plain",
-                                   b"403 Forbidden - email not allowed")
-                        return False
-                if email not in _G()._access_seen:
-                    _G()._access_seen.add(email)
-                    print(f"  🌐 Cloudflare Access: login {email}", flush=True)
+        # AUTH=off без REQUIRE_ACCESS — локальний режим без пароля.
+        if _G().AUTH_MODE == "off" and not _G().REQUIRE_ACCESS:
+            return True
+        # Режим «за Cloudflare Access»: пароль не питаємо, але запит має
+        # прийти від cloudflared на loopback із Cf-Access-* (див. _cf_access_ok).
+        if _G().AUTH_MODE == "cloudflare" or _G().REQUIRE_ACCESS:
+            if not self._cf_access_ok():
+                self._send(403, "text/plain",
+                           b"403 Forbidden - only via Cloudflare Access")
+                return False
             return True
         if self._rate_limited():
             ip = self._client_ip()
@@ -900,10 +897,8 @@ class HttpMixin:
     def _json(self, obj, code=200, extra=None):
         """JSON + gzip + ETag: 970 КБ відповіді стискаються в ~8 разів,
         а повторні запити без змін отримують 304."""
-        try:
-            raw = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
-        except ValueError:
-            raw = json.dumps(_finite(obj), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        # allow_nan=False: NaN/Infinity не є валідним JSON і ламають JSON.parse
+        raw = json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
         etag = '"' + hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:20] + '"'
         inm = (self.headers.get("If-None-Match") or "").strip()
         if code == 200 and inm and etag in [t.strip() for t in inm.split(",")]:

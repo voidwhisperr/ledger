@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.66.77 — друга ревізія Gemini: Cloudflare Access, 2FA, строгий JSON, валюти, UI
+- **Cloudflare Access (CRIT-03):** новий `_cf_access_ok()` вимагає loopback-peer
+  (лише cloudflared) + `Cf-Access-Authenticated-User-Email` + `Cf-Access-Jwt-Assertion`
+  (+`X-Origin-Secret`, якщо заданий) — підроблений заголовок більше не дає owner;
+  `_role()` повертає owner лише після цієї перевірки.
+- **2FA (CRIT-01):** `/api/2fa/recovery` спершу перевіряє, що 2FA увімкнена (400),
+  лише потім `_step_up_ok()`; `regenRecovery()` надсилає поточний пароль.
+- **Vault (CRIT-04):** міграція запускається лише коли `vault_enabled` реально змінився.
+- **JSON (CRIT-10):** `_atomic_dump()` і `_json()` пишуть строго з
+  `allow_nan=False` (NaN/Infinity відхиляються, а не тихо замінюються);
+  `_inv_clean()` перевіряє дату; Taobao відкидає не-скінченні ціни.
+- **Валюти (CRIT-06):** авто-додане замовлення зберігає `origPrice`/`origCurrency`
+  (1000 ₽ → sell 10 USD + оригінал).
+- **Сніпшоти (CRIT-09):** прибрано повторні ручні `_snapshot_before_save()` —
+  файл пише лише `_atomic_dump()` (без дублів).
+- **Права (HIGH-01):** приватні файли (`.gt_secrets`, TG, клієнти, склад) створюються
+  одразу з `0o600` через `os.open` — без вікна TOCTOU.
+- **UI (HIGH-14):** `mnavGo()` просто клікає кнопку вкладки (єдиний завантажувач);
+  комісія Eldorado в «Прибуток по платформах» береться із запису (`p.fee`).
+- **Десктоп (HIGH-13):** `nav_js()` санітизує id вкладки; міні-віджет віднімає
+  `expenses` і розуміє `purchases`/`items`.
+- **Тести:** доданий `tests/test_audit_regressions.py` (7 регресій: сніпшоти, NaN,
+  fee 100 %, живий кеш постачальників, RUB→USD + origCurrency, TOTP-replay, склад)
+  і крок у CI; CI також ставить `pytest` для цього кроку.
+
 ## v1.66.76 — HIGH з ревізії Gemini: SSRF, права, бекапи, auth, десктоп, Gmail, CI
 - **SSRF (HIGH-04):** `_probe_direct()` ходить через `_safe_opener` (захист від
   редиректу на 127.0.0.1/metadata).

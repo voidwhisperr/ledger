@@ -76,3 +76,5 @@ jobs:
         run: python tests/verify_auth.py
       - name: API smoke
         run: python tests/test_all_smoke.py
+      - name: Audit regressions (P0/P1)
+        run: python -m pytest -q tests/test_audit_regressions.py

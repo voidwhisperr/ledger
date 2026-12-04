@@ -422,7 +422,8 @@ function renderStats(){
       a.n++; a.rev += rev||0; a.fee += fee||0; a.exp += exp||0; a.net += net||0;
     };
     recs.forEach(p=>{
-      const fee=Number(p.sell||0)*feePctOf(p);
+      // у Eldorado комісія вже порахована в записі; sell*feePct давав інше округлення
+      const fee = p._ed ? Number(p.fee||0) : Number(p.sell||0)*feePctOf(p);
       addP(p.srcName || p.src || '—', Number(p.sell||0), fee, Number(p.expenses||0),
            (Number(p.afterFee)||0) - Number(p.expenses||0));
     });

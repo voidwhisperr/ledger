@@ -238,11 +238,12 @@ async function enable2FA(){
   }catch(e){ toast('⚠ '+e, false); }
 }
 async function regenRecovery(){
+  const cur=_askCurrent(); if(!cur) return;
   const code=prompt(t('twofa.regenPrompt'));
   if(!code) return;
   try{
     const d=await fetch('/api/2fa/recovery',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({code})}).then(r=>r.json());
+      body:JSON.stringify({code, current:cur})}).then(r=>r.json());
     if(!d.ok){ toast('⚠ '+apiErrText(d), false); return; }
     showRecovery(d.recovery);
     toast(t('twofa.regenDone'));

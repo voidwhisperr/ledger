@@ -141,7 +141,8 @@ def register_hotkeys(on_show, on_new_deal):
 
 
 def nav_js(tab):
-    tab = str(tab).replace("'", "")
+    import re as _re
+    tab = _re.sub(r"[^a-z0-9_-]", "", str(tab or "").lower())
     focus = "setTimeout(function(){var f=document.getElementById('plTitle');if(f)f.focus();},250);" if tab == "tracker" else ""
     # після CSP-міграції onclick-атрибутів немає: клікаємо кнопку вкладки
     return ("(function(){var t=document.getElementById('tab-btn-"+tab+"');"
@@ -159,11 +160,15 @@ def summary(url, auth=None):
     month = datetime.date.today().strftime("%Y-%m")
     profit = 0.0
     count = 0
-    for row in (pl if isinstance(pl, list) else (pl.get("purchases") if isinstance(pl, dict) else []) or []):
+    rows = pl if isinstance(pl, list) else (
+        (pl.get("purchases") or pl.get("items")) if isinstance(pl, dict) else []) or []
+    for row in rows:
         try:
             if str(row.get("date") or "")[:7] != month:
                 continue
-            profit += float(row.get("afterFee") if row.get("afterFee") is not None else (float(row.get("sell") or 0) - float(row.get("buy") or 0)))
+            base = float(row.get("afterFee") if row.get("afterFee") is not None
+                         else (float(row.get("sell") or 0) - float(row.get("buy") or 0)))
+            profit += base - float(row.get("expenses") or 0)
             count += 1
         except Exception:
             pass

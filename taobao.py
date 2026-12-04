@@ -7,6 +7,7 @@ Taobao: стан, імпорт лотів, порівняння з постач�
 тому циклічних імпортів немає.
 """
 import json
+import math
 import re
 import statistics
 import threading
@@ -142,7 +143,7 @@ def _taobao_manual(body):
         price = float(body.get("price_cny") or 0)
     except (TypeError, ValueError):
         price = 0
-    if price <= 0:
+    if not math.isfinite(price) or price <= 0 or price > 100000:
         return {"ok": False, "error": "вкажіть ціну в юанях"}
     title = str(body.get("title") or "").strip()[:200]
     res = _taobao_upsert({"game": str(body.get("game") or "Other")[:40],
@@ -230,7 +231,7 @@ def _taobao_upsert(body):
                 price = float(it.get("price") or 0)
             except (TypeError, ValueError):
                 continue
-            if price <= 0 or price > 100000:
+            if not math.isfinite(price) or price <= 0 or price > 100000:
                 continue
             title_raw = str(it.get("title") or "")
             if not manual and _taobao_is_ad(title_raw):

@@ -206,7 +206,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.76"
+APP_VERSION = "1.66.77"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -328,23 +328,33 @@ PLUS_MODE = bool(os.environ.get("LEDGER_PLUS") or os.environ.get("GT_CLIENTS_ROO
 
 _WRITE_LOCK = threading.RLock()
 
+_PRIVATE_FILES = None
+
+
 def _atomic_write(path, text):
     """Атомарний запис: унікальний tmp + fsync + os.replace під блокуванням.
 
     Унікальний tmp потрібен, бо два потоки (напр. /api/settings/save і
     оновлення курсу) писали один і той самий path.tmp і псували файл.
+    Приватні файли створюються з правами 0o600 одразу (без вікна TOCTOU
+    між відкриттям і chmod).
     """
+    global _PRIVATE_FILES
+    if _PRIVATE_FILES is None:
+        _PRIVATE_FILES = {SECRETS_FILE, TG_FILE, CLIENTS_FILE, INVENTORY_FILE}
+    private = path in _PRIVATE_FILES
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with _WRITE_LOCK:
         try:
-            with open(tmp, "w", encoding="utf-8") as f:
+            if private and os.name == "posix":
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                f_obj = os.fdopen(fd, "w", encoding="utf-8")
+            else:
+                f_obj = open(tmp, "w", encoding="utf-8")
+            with f_obj as f:
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            try:
-                os.chmod(tmp, 0o600)      # секрети/дані не мають бути 0o644
-            except OSError:
-                pass
             os.replace(tmp, path)
         finally:
             try:
@@ -403,18 +413,6 @@ def _snapshot_before_save(path, tag):
 _SNAP_TAGS = None
 
 
-def _json_finite(o):
-    """NaN/±Infinity -> 0.0: json.dumps(allow_nan=False) інакше падає, а
-    браузерний JSON.parse не читає такі літерали (один NaN ламав вкладку)."""
-    if isinstance(o, float):
-        return o if math.isfinite(o) else 0.0
-    if isinstance(o, dict):
-        return {k: _json_finite(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [_json_finite(v) for v in o]
-    return o
-
-
 def _atomic_dump(path, obj):
     global _SNAP_TAGS
     if _SNAP_TAGS is None:
@@ -426,8 +424,7 @@ def _atomic_dump(path, obj):
     _tag = _SNAP_TAGS.get(path)
     if _tag:
         _snapshot_before_save(path, _tag)
-    _atomic_write(path, json.dumps(_json_finite(obj), ensure_ascii=False,
-                                    indent=2, allow_nan=False))
+    _atomic_write(path, json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False))
 
 def _audit(event, **detail):
     """Журнал дій: останні 500 подій, без секретів і паролів."""
@@ -4618,8 +4615,9 @@ def _maybe_auto_add_order(item):
             price = 0.0
         if price <= 0:
             return False
+        orig_price = price
         # замовлення FunPay/ZeusX можуть бути в EUR/RUB: у трекер пишемо USD
-        _cur = str(item.get('currency') or 'USD').upper()[:3]
+        _cur = str(item.get('currency') or 'USD').upper()[:3] or 'USD'
         if _cur not in ('', 'USD'):
             try:
                 _rate = _usd_per_unit(_cur)
@@ -4638,6 +4636,7 @@ def _maybe_auto_add_order(item):
                    'price': price, 'buy': 0.0, 'fee': fee,
                    'profit': round(price - fee, 2),
                    'orderId': item.get('orderId') or '',
+                   'origPrice': orig_price, 'origCurrency': _cur,
                    'category': platform}
             data = _read_json(ED_FILE, []) or []
             if not isinstance(data, list):
@@ -4651,6 +4650,7 @@ def _maybe_auto_add_order(item):
                    'src': src, 'srcName': platform or 'Інше',
                    'buy': 0.0, 'sell': price,
                    'orderId': item.get('orderId') or '',
+                   'origPrice': orig_price, 'origCurrency': _cur,
                    'qty': 1, 'platform': src}
             data = _read_json(PL_FILE, []) or []
             if not isinstance(data, list):

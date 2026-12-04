@@ -410,15 +410,15 @@ class PostRoutes:
             self._json({"ok": True, "enabled": True, "recovery": codes})
             return
         if self.path == "/api/2fa/recovery":
+            if not _G()._totp_enabled():
+                self._json({"ok": False, "error_code": "invalid_otp",
+                            "error": "2FA is not enabled"}, code=400)
+                return
             if not self._step_up_ok(body, otp_key="code"):
                 self._json({"ok": False, "error_code": "step_up_required",
                             "error": "Current password and 2FA code required"}, code=403); return
             # код уже перевірено в _step_up_ok(); повторний _totp_verify()
             # відхиляв його як replay (st <= used) у тому ж 30-секундному вікні
-            if not _G()._totp_enabled():
-                self._json({"ok": False, "error_code": "invalid_otp",
-                            "error": "2FA is not enabled"}, code=401)
-                return
             codes = _G()._recovery_generate()
             _G()._audit("2fa.recovery")
             self._json({"ok": True, "recovery": codes})
@@ -639,8 +639,10 @@ class PostRoutes:
                             st[_pk] = str(body.get(_pk) or "").strip()[:300]
                     if "vault_enabled" in body:
                         _want_vault = bool(body.get("vault_enabled"))
-                        st["vault_enabled"] = bool(_want_vault and _G()._vault_available())
-                        _vault_changed = True
+                        _new_vault = bool(_want_vault and _G()._vault_available())
+                        if _new_vault != bool(st.get("vault_enabled")):
+                            _vault_changed = True
+                        st["vault_enabled"] = _new_vault
                     if "currency" in body:
                         _c = str(body.get("currency") or "USD").upper()[:3]
                         if _c.isalpha():
@@ -1233,10 +1235,7 @@ class PostRoutes:
         if self.path == "/api/cashflow/add":
             try:
                 try:
-                    amount = float(body.get("amount") or 0)
-                    if not math.isfinite(amount):
-                        raise ValueError("non-finite amount")
-                    amount = round(amount, 2)
+                    amount = round(_G()._fnum(body.get("amount") or 0, "amount", 0.0, 1e9), 2)
                 except (TypeError, ValueError):
                     amount = 0
                 if amount <= 0:
@@ -1564,8 +1563,7 @@ class PostRoutes:
                         and len(data) < max(1, len(_old_pl) // 2)):
                     self._json({"ok": False, "error": "масове видалення угод — лише власник"}, code=403)
                     return
-                _G()._snapshot_before_save(_G().PL_FILE, "pl")
-                _G()._atomic_dump(_G().PL_FILE, data)
+                _G()._atomic_dump(_G().PL_FILE, data)   # snapshot робить сам dump
                 _G()._audit("deals.save", count=len(data))
                 self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().PL_FILE)})
             except ValueError as e:
@@ -1599,8 +1597,7 @@ class PostRoutes:
                         and len(data) < max(1, len(_old_ed) // 2)):
                     self._json({"ok": False, "error": "масове видалення продажів — лише власник"}, code=403)
                     return
-                _G()._snapshot_before_save(_G().ED_FILE, "ed")
-                _G()._atomic_dump(_G().ED_FILE, data)
+                _G()._atomic_dump(_G().ED_FILE, data)   # snapshot робить сам dump
                 _G()._audit("eldorado.save", count=len(data))
                 self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().ED_FILE)})
             except ValueError as e:

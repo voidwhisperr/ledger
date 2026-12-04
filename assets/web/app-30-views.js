@@ -154,16 +154,8 @@ function mnavGo(id){
   try{ mnavMoreClose(); }catch(e){}
   const tab=tabEl(id);
   if(!tab) return;
-  sw(id,tab);
-  if(id==='mail'){ clearOrderAlert(); try{ loadMailQueue(); }catch(e){} }
-  if(id==='channels'){ try{ loadPlatforms(); }catch(e){} }
-  if(id==='supply'||id==='buy'){ try{ loadSupply(); loadBuyList(); }catch(e){} }
-  if(id==='plus'){ try{ loadPlus(); }catch(e){} }
-  if(id==='setup'){ try{ loadSettings(); loadBackupList(); }catch(e){} }
-  if(id==='stats'){ try{ loadSupplierROI(); loadCashflow(); loadReport(); loadAnalytics(); }catch(e){} }
-  if(id==='taobao'){ try{ loadAgentCfg(); }catch(e){} }
-  if(id==='inventory'){ try{ loadInventory(); }catch(e){} }
-  if(id==='stats'){ try{ renderStats(); setTimeout(renderRevenueChart,80); }catch(e){} }
+  // клік по кнопці вкладки запускає той самий обробник/завантажувач, що й десктоп
+  tab.click();
 }
 function sw(id,el){
   document.querySelectorAll('.tabs .tab').forEach(t=>{ t.classList.remove('on'); t.setAttribute('aria-selected','false'); });
