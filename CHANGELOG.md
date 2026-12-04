@@ -33,8 +33,9 @@
   `lmSellPrice` перераховує націнку; єдина маржа; валюта з листа.
 - **Тести:** 11 регресій у `tests/test_audit_regressions.py` (zip/manifest, SSRF,
   account_hint, NaN, fee, RUB→USD, TOTP-replay); admin-security 79/79.
-- Незакритими лишились лише косметичні MED-11 (дублі CSS) і LOW-03 (дублі ключів
-  legacy `i18n.js`) — без впливу на безпеку чи дані.
+- **MED-11:** 19 точних дублів CSS-правил у однаковому @media-контексті видалено
+  (браузерний смоук + скріншоти підтвердили вигляд). Незакритий лишився тільки
+  LOW-03 (дублікати ключів у legacy `i18n.js`) — косметика без впливу на безпеку/дані.
 
 ## v1.66.77 — друга ревізія Gemini: Cloudflare Access, 2FA, строгий JSON, валюти, UI
 - **Cloudflare Access (CRIT-03):** новий `_cf_access_ok()` вимагає loopback-peer

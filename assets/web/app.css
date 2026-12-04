@@ -354,29 +354,6 @@ label{font-size:.92rem}
 .bs.pos b{color:var(--gr)}
 .bs.negp b{color:var(--rd)}
 .bub-id{font-size:var(--fs-xs);color:var(--mu);margin-top:9px;font-family:var(--font);word-break:break-all;opacity:.85}
-/* 🫧 «бульбашки» записів (iOS-style) */
-.bub-wrap{display:flex;flex-direction:column;gap:var(--sp-4)}
-.bub{background:var(--card2);
-     border:1px solid var(--brd);border-radius:var(--r-xl);padding:var(--sp-6) var(--sp-7);transition:.15s}
-.bub:hover{border-color:color-mix(in srgb, var(--a1) 45%, transparent);box-shadow:0 8px 28px rgba(0,0,0,.3)}
-.bub-head{display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap;margin-bottom:9px}
-.bub-date{font-size:var(--fs-xs);color:var(--mu);background:color-mix(in srgb, var(--a1) 10%, transparent);padding:var(--sp-1) var(--sp-4);border-radius:var(--r-pill);white-space:nowrap}
-.bub-chip{font-size:var(--fs-xs);color:var(--a3);background:color-mix(in srgb, var(--a1) 8%, transparent);padding:var(--sp-1) var(--sp-4);border-radius:var(--r-pill)}
-.bub-title{flex:1 1 200px;font-weight:700;font-size:.95rem;line-height:1.32;color:var(--tx)}
-.bub-acts{display:flex;gap:var(--sp-2);margin-left:auto}
-.bub-btn{background:transparent;border:1px solid var(--brd);color:var(--a1);border-radius:var(--r-lg);
-         padding:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);cursor:pointer;line-height:1}
-.bub-btn:hover{border-color:var(--a1)}
-.bub-btn.del{color:var(--rd)}
-.bub-btn.del:hover{border-color:var(--rd)}
-.bub-stats{display:flex;gap:var(--sp-3);flex-wrap:wrap}
-.bs{font-size:var(--fs-sm);color:var(--mu);background:rgba(255,255,255,.02);border:1px solid var(--brd);
-    border-radius:var(--r-lg);padding:var(--sp-2) var(--sp-5);white-space:nowrap}
-.bs b{color:var(--tx);font-family:var(--font)}
-.bs .neg{color:var(--rd)}
-.bs.pos b{color:var(--gr)}
-.bs.negp b{color:var(--rd)}
-.bub-id{font-size:var(--fs-xs);color:var(--mu);margin-top:9px;font-family:var(--font);word-break:break-all;opacity:.85}
 
 /* ── бейджі / прогрес / пагінація ── */
 .profit-pos{color:var(--gr)}.profit-neg{color:var(--rd)}.profit-neu{color:var(--mu)}
