@@ -1,5 +1,41 @@
 # Changelog
 
+## v1.66.78 — повне закриття аудиту: бекапи, Cloudflare, адмін-вхід, паролі клієнтів, SSRF, Taobao, Stars
+- **Бекапи (HIGH-02):** `_read_backup_members()` читає zip потоково з реальним
+  лічильником байтів (заголовок `ZipInfo.file_size` більше не можна підробити),
+  вимагає `manifest.json` + SHA-256 для КОЖНОГО файлу і відхиляє файли поза
+  маніфестом; `/api/backup/import` перезавантажує кеші складу/пошти, `/api/backup/restore`
+  чистить налаштування і кеші.
+- **Cloudflare Access (CRIT-03):** `_cf_access_ok()` — loopback-peer + email + JWT
+  (+`X-Origin-Secret` за наявності); `_role()` owner лише після перевірки.
+- **Адмін-панель (HIGH-05):** токен приймається лише POST-формою (GET `?token=` → 400),
+  паролі клієнтів більше не зберігаються в `.gt_clients.json` (показ один раз,
+  старі записи вичищаються), `cloud_dir` через `realpath` (symlink не обходить заборону).
+- **SSRF (HIGH-04):** pinned HTTP/HTTPS з'єднання (резолв один раз, усі IP публічні,
+  коннект на перевірений IP); `_probe_direct()` через safe opener; `Host`
+  перевіряється для loopback завжди; `GT_TRUST_PROXY` типово 0.
+- **Права/RBAC (HIGH-03):** manager може видалити не більше 10% (мін. 3) записів
+  PL/ELDORADO за запит; `/api/rate` owner-only; `/join` під локом.
+- **Провіжинінг (HIGH-06):** monitor/check лише `127.0.0.1:<port>`, `chown` після
+  restore, purge видаляє `.env`, перевірка колізії порту.
+- **Taobao (HIGH-07/10):** агент сканує обрані ігри (`scan` з сервера), один потік
+  на cookie, динамічний `usd_cny` замість 7.2, minCny→USD у таблиці.
+- **Гроші (HIGH-08/09):** `expenses` у 6 місцях UI + схема Eldorado; Hold =
+  `sell*(1-fee)`; `supplier_roi` рахує склад лише `in_stock`; mail/action
+  зберігає `inventoryId` і позначає склад проданим.
+- **Locking (HIGH-12):** `_plRev/_edRev` заповнюються при старті й автосинку;
+  PL/ED/mail/auto-add пишуть під `_WRITE_LOCK`.
+- **Telegram Stars (HIGH-15):** /buy лише власнику, pre-checkout перевіряє суму/валюту/чат,
+  чужий чат і дубль `charge_id` ігноруються, `days` обмежено 1..3650.
+- **MED/LOW:** rate-limit ліцензій; `compare`-індекс по всіх словах; безпечний
+  `install_taobao_agent.bat`; `start.bat`; escape color/emoji; `rel=noopener`;
+  `hmac.compare_digest` для токенів; `account_hint` завжди маскований;
+  `lmSellPrice` перераховує націнку; єдина маржа; валюта з листа.
+- **Тести:** 11 регресій у `tests/test_audit_regressions.py` (zip/manifest, SSRF,
+  account_hint, NaN, fee, RUB→USD, TOTP-replay); admin-security 79/79.
+- Незакритими лишились лише косметичні MED-11 (дублі CSS) і LOW-03 (дублі ключів
+  legacy `i18n.js`) — без впливу на безпеку чи дані.
+
 ## v1.66.77 — друга ревізія Gemini: Cloudflare Access, 2FA, строгий JSON, валюти, UI
 - **Cloudflare Access (CRIT-03):** новий `_cf_access_ok()` вимагає loopback-peer
   (лише cloudflared) + `Cf-Access-Authenticated-User-Email` + `Cf-Access-Jwt-Assertion`

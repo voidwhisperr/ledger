@@ -209,7 +209,10 @@ def _build_compare_index():
         if len(core) < 2:
             continue
         parts[p.get("id")] = (r, core)
-        index.setdefault(core[0], []).append(p)
+        # індекс по КОЖНОМУ слову: інакше пари з різним першим словом
+        # (напр. "Genshin Impact" / "Impact ...") ніколи не порівнювались
+        for _w in core:
+            index.setdefault(_w, []).append(p)
     cheaper = {}
     for p in (_G()._supplier_cache or []):
         pid = p.get("id")
@@ -221,7 +224,12 @@ def _build_compare_index():
         if p_me <= 0:
             continue
         best = None
-        for q in index.get(core_me[0], []):
+        _cand = {}
+        for _w in core_me:
+            for _q in index.get(_w, []):
+                if _q.get("id"):
+                    _cand[_q.get("id")] = _q
+        for q in _cand.values():
             if q is p or q.get("source") == p.get("source"):
                 continue
             info_q = parts.get(q.get("id"))

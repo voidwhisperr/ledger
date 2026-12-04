@@ -383,7 +383,7 @@ function edAsPL(){
     id: 'ed:' + s.id, date: s.date, title: s.title,
     src: 'eldorado', srcName: 'Eldorado',
     buy: Number(s.buy||0), sell: Number(s.price||0),
-    afterFee: Number(s.profit||0), fee: Number(s.fee||0), expenses: 0,
+    afterFee: Number(s.profit||0), fee: Number(s.fee||0), expenses: Number(s.expenses||0),
     feePct: Number(s.price||0)>0 ? Math.max(0, Math.min(1, Number(s.fee||0)/Number(s.price||1))) : ED_FEE,
     qty: 1, platform: 'eldorado',
     _ed: true, _edId: s.id
@@ -432,7 +432,7 @@ function renderPurchases(){
   // Sort
   if(srt==='date_d') plFilt=[...plFilt].sort((a,b)=>(b.date||'').localeCompare(a.date||'') || (Number(b.id)||0)-(Number(a.id)||0));
   else if(srt==='date_a') plFilt=[...plFilt].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || (Number(a.id)||0)-(Number(b.id)||0));
-  else if(srt==='profit_d') plFilt=[...plFilt].sort((a,b)=>(b.afterFee||0)-(a.afterFee||0));
+  else if(srt==='profit_d'){ const net=r=>(Number(r.afterFee)||0)-Number(r.expenses||0); plFilt=[...plFilt].sort((a,b)=>net(b)-net(a)); }
   else if(srt==='sell_d') plFilt=[...plFilt].sort((a,b)=>(b.sell||0)-(a.sell||0));
 
   // Stats

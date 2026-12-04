@@ -108,7 +108,7 @@ async function runSalesImport(){
     for(const rec of newRecords){
       try{
         const r=await fetch('/api/cashflow/add',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({platform:plat,amount:Math.max(0,rec.after),status:'hold',date:rec.x.date,
+          body:JSON.stringify({platform:plat,amount:Math.max(0,Number(rec.x.sell||0)*(1-Number(rec.x.feePct||0))),status:'hold',date:rec.x.date,
             note:rec.x.title,saleId:'pl:'+rec.id,order:rec.x.order||''})});
         const d=await r.json().catch(()=>({}));
         if(d.ok) holds++;
@@ -295,10 +295,11 @@ function refreshCombinedStats(rows){
   const edRev = ed.reduce((s,x)=>s+Number(x.price||0),0);
   const edBuy = ed.reduce((s,x)=>s+Number(x.buy||0),0);
   const edFee = ed.reduce((s,x)=>s+Number(x.fee||0),0);
-  const edProfit = ed.reduce((s,x)=>s+Number(x.profit||0),0);
+  const edProfit = ed.reduce((s,x)=>s+Number(x.profit||0)-Number(x.expenses||0),0);
   const rev = plRev + edRev, cost = plBuy + edBuy;
   const profit = plProfit + edProfit;
-  const margin = cost > 0 ? (profit / cost * 100) : 0;
+  // та сама маржа, що й у таблиці платформ: profit / revenue (а не /cost)
+  const margin = rev > 0 ? (profit / rev * 100) : 0;
   g('plProfit').textContent=(profit>=0?'+':'-')+locMoney(Math.abs(profit));
   g('plProfit').style.color=profit>0?'var(--gr)':profit<0?'var(--rd)':'var(--mu)';
   if(g('plRevenue')) g('plRevenue').textContent=locMoney(rev);

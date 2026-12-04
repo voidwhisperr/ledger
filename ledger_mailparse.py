@@ -127,7 +127,7 @@ def classify_mail(sender, subject, body):
 def parse_order_fields(body):
     """Order ID / сума / гра з тексту листа (структуровано)."""
     import re as _re
-    out = {"orderId": "", "price": None, "game": ""}
+    out = {"orderId": "", "price": None, "game": "", "currency": ""}
     m = _re.search(r"(?:\border\s*(?:id|#)|номер\s*замовлення|замовлення)\s*[:#№]?\s*"
                    r"([A-Za-z0-9][A-Za-z0-9\-]{5,40})", body or "", _re.I)
     if m:
@@ -139,6 +139,8 @@ def parse_order_fields(body):
         r"(?:\$|USD|EUR|€)?\s*(\d+(?:[.,]\d{1,2})?)",
         r"(\d+(?:[.,]\d{1,2})?)\s*(?:USD|EUR|€|\$)",
         r"(?:\$|USD\s*)(\d+(?:[.,]\d{1,2})?)",
+        r"(\d+(?:[.,]\d{1,2})?)\s*(?:₽|RUB|руб)",
+        r"(?:₽|RUB)\s*(\d+(?:[.,]\d{1,2})?)",
     ]
     for pat in pats:
         m = _re.search(pat, body_s, _re.I)
@@ -150,6 +152,12 @@ def parse_order_fields(body):
             if 0 < val < 1e6:
                 out["price"] = val
                 break
+    # валюта: без неї 1000 ₽ записувались як $1000
+    _cm = _re.search(r"(₽|руб\.?|RUB|€|EUR|\$|USD)", body_s, _re.I)
+    if _cm:
+        _tok = _cm.group(1).lower()
+        out["currency"] = ("RUB" if _tok in ("₽", "руб", "руб.", "rub")
+                           else "EUR" if _tok in ("€", "eur") else "USD")
     # \b обов'язковий: без нього «pro_gamer» давав «🎮 r_2026»
     m = _re.search(r"\b(?:game|гра|item|товар|product)\b\s*[:#]?\s*([^\n]{3,60})",
                    body or "", _re.I)

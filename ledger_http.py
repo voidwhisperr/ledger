@@ -140,6 +140,45 @@ class HttpMixin:
         self._send(code, "text/html; charset=utf-8", body.encode("utf-8"))
 
 
+    def _admin_login(self, path):
+        """POST-форма адмін-входу: токен у тілі, не в URL."""
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            try:
+                netloc = urllib.parse.urlsplit(origin).netloc.lower()
+            except Exception:
+                netloc = ""
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not host or netloc != host:
+                self._send(403, "text/plain", b"403 forbidden")
+                return
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+        except Exception:
+            n = 0
+        if n <= 0 or n > 8192:
+            self._send(400, "text/plain", b"400 empty or oversized login form")
+            return
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype not in ("", "application/x-www-form-urlencoded"):
+            self._send(415, "text/plain", b"415 unsupported media type")
+            return
+        try:
+            form = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace"),
+                                         keep_blank_values=True)
+        except Exception:
+            form = {}
+        tok = str((form.get("token") or [""])[0])
+        if not _G()._admin_token_ok(tok):
+            self._note_auth_fail()
+            self._send(403, "text/plain", b"403 forbidden")
+            return
+        ip = self._client_ip()
+        with _G().Handler._auth_lock:
+            _G().Handler._auth_fails.pop(ip, None)
+        self._send_admin_cookie(path)
+
+
     def _admin_action(self, p):
         """POST-only admin/hosting action: cookie required, URL token ignored.
 
@@ -256,10 +295,24 @@ class HttpMixin:
                 except Exception as e:
                     self._admin_action_error(500, "Provision failed", str(e))
                     return
+                _pw = str(rec.pop("password", "") or "")
+                rec["password_shown_once"] = bool(_pw)
                 clients.append(rec)
                 _G()._clients_save(clients)
                 _G()._audit("hosting.provision", client=rec.get("id"),
                        port=rec.get("port"))
+                # пароль показуємо РІВНО ОДИН РАЗ: у .gt_clients.json він не пишеться
+                page = ("<!doctype html><meta charset='utf-8'><title>Client created</title>"
+                        "<body style='font:14px system-ui;background:#0d1017;color:#e9ebf2;padding:40px'>"
+                        "<h2>Client created</h2><p>client: <b>%s</b> · id: <code>%s</code> · port: %s</p>"
+                        "<p>password (shown once, save it now): <code style='font-size:16px'>%s</code></p>"
+                        "<p><a style='color:#7ad3a1' href='/hosting'>back to hosting</a></p></body>"
+                        % (_html_mod.escape(str(rec.get("name") or "")),
+                           _html_mod.escape(str(rec.get("id") or "")),
+                           _html_mod.escape(str(rec.get("port") or "")),
+                           _html_mod.escape(_pw)))
+                self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
+                return
             elif p == "/hosting/delete":
                 rec = next((c for c in clients if c.get("id") == cid), None)
                 if rec and rec.get("service"):
@@ -272,7 +325,8 @@ class HttpMixin:
             else:  # /hosting/check
                 for c in clients:
                     if c.get("id") == cid:
-                        ok, ver = _G()._client_health(c.get("url"))
+                        _u = ("http://127.0.0.1:%s" % c.get("port")) if c.get("port") else (c.get("url") or "")
+                        ok, ver = _G()._client_health(_u)
                         c["last_ok"] = ok
                         c["last_check"] = int(time.time())
                         c["version"] = ver
@@ -518,7 +572,7 @@ class HttpMixin:
             trusted = (os.environ.get("GT_TRUSTED_PROXIES")
                        or "127.0.0.1,::1").strip()
             trusted_set = {p.strip() for p in trusted.split(",") if p.strip()}
-            if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "1") != "0":
+            if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "0") == "1":
                 xff = [v.strip() for v in
                        (self.headers.get("X-Forwarded-For") or "").split(",")
                        if v.strip()]
@@ -661,8 +715,11 @@ class HttpMixin:
                 self._send(403, "text/plain", b"403 forbidden host")
                 return False
             return True
-        if os.environ.get("GT_DESKTOP") != "1":
+        _bind = str(getattr(_G(), "BIND", "127.0.0.1") or "").strip()
+        if os.environ.get("GT_DESKTOP") != "1" and _bind not in ("127.0.0.1", "localhost", "::1", "::"):
             return True
+        # loopback-порт доступний будь-якому локальному процесу: Host
+        # перевіряємо завжди (DNS-rebinding на 127.0.0.1), не лише в десктопі
         ok = {"127.0.0.1:%d" % _G().PORT, "localhost:%d" % _G().PORT, "[::1]:%d" % _G().PORT}
         if host not in ok:
             self._send(403, "text/plain", b"403 forbidden host")

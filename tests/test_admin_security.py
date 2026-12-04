@@ -179,11 +179,13 @@ def main():
         check("GET /admin without cookie sets no cookie",
               "gt_admin=" not in hget(hd, "set-cookie"))
         st, _b, hd = req("/admin?token=" + urllib.parse.quote("wrong-token"))
-        check("GET /admin?token=wrong -> 403", st == 403, st)
+        check("GET /admin?token=... is refused (no token in URLs)", st == 400, st)
+        st, _b, hd = req("/admin", "POST", form={"token": "wrong-token"})
+        check("POST /admin with wrong token -> 403", st == 403, st)
         check("wrong token sets no admin cookie",
               "gt_admin=" not in hget(hd, "set-cookie"))
 
-        st, _b, hd = req("/admin?token=" + urllib.parse.quote(ADMIN_TOKEN))
+        st, _b, hd = req("/admin", "POST", form={"token": ADMIN_TOKEN})
         loc = hget(hd, "location")
         sc = hget(hd, "set-cookie")
         check("valid token -> 302 redirect", st == 302, st)
@@ -230,10 +232,12 @@ def main():
               and "Payments" not in text(body), st)
 
         st, _b, hd = req("/hosting?token=" + urllib.parse.quote(ADMIN_TOKEN))
-        check("GET /hosting?token=valid -> 302 /hosting",
+        check("GET /hosting?token=... is refused (no token in URLs)", st == 400, st)
+        st, _b, hd = req("/hosting", "POST", form={"token": ADMIN_TOKEN})
+        check("POST /hosting with valid token -> 302 /hosting",
               st == 302 and hget(hd, "location") == "/hosting", st)
-        st, _b, _h = req("/hosting?token=" + urllib.parse.quote("wrong"))
-        check("GET /hosting?token=wrong -> 403", st == 403, st)
+        st, _b, _h = req("/hosting", "POST", form={"token": "wrong"})
+        check("POST /hosting with wrong token -> 403", st == 403, st)
 
         print("\n\u2500\u2500 URL token cannot perform GET actions \u2500\u2500")
         action_gets = (

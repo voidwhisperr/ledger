@@ -58,6 +58,9 @@ function _moneyConvertNode(node){
   if(!_canMoneyNode(node)) return;
   const txt=node.nodeValue||'';
   if(txt.indexOf('$') < 0) return;
+  // сервер уже міг відрендерити локальну суму поруч ($10.00 (₴415.00)):
+  // вдруге перераховувати весь вузол не можна, інакше ₴415.00 стає ₴17015.00
+  if(txt.indexOf(curSym()) >= 0) return;
   const rate=parseFloat(_rate)||0;
   if(!rate || _cur==='USD') return;
   // вже перераховано для цієї валюти — не чіпаємо (інакше C$ → CC$ → CCC$)
@@ -148,7 +151,7 @@ async function checkUpdates(){
     const same=String(d.latest||'').replace(/^v/,'')===String(d.current||'').replace(/^v/,'');
     el.innerHTML='<div>'+t('upd.current')+': <b>v'+esc(d.current||'?')+'</b> · '+t('upd.latest')+': <b>'+esc(d.latest||'?')+'</b></div>'+
       '<div style="margin-top:4px;color:'+(same?'var(--gr)':'var(--yw)')+'">'+(same?t('upd.same'):t('upd.newer'))+'</div>'+
-      (d.url?'<div style="margin-top:8px"><a class="btn" style="text-decoration:none" href="'+esc(safeLinkUrl(d.url))+'" target="_blank" rel="noopener">'+t('upd.open')+'</a></div>':'')+
+      (d.url?'<div style="margin-top:8px"><a class="btn" style="text-decoration:none" href="'+esc(safeLinkUrl(d.url))+'" rel="noopener noreferrer" target="_blank" rel="noopener">'+t('upd.open')+'</a></div>':'')+
       (d.body?'<pre style="margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap;font-size:11px">'+esc(d.body)+'</pre>':'');
   }catch(e){ el.innerHTML=t('upd.fail')+' '+esc(String(e)); }
 }
@@ -606,7 +609,7 @@ if(g('pwStatus')) g('pwStatus').textContent = d.auth_enabled ? t('pw.statusOn') 
     fetch('/api/tunnel').then(r=>r.json()).then(t=>{
       const el=g('tunnelInfo'); if(!el) return;
       el.innerHTML = (t && t.url)
-        ? '🌐 '+(LANG==='ru'?'Туннель: ':LANG==='en'?'Tunnel: ':'Тунель: ')+'<a href="'+esc(safeLinkUrl(t.url))+'" target="_blank" style="color:var(--a1)">'
+        ? '🌐 '+(LANG==='ru'?'Туннель: ':LANG==='en'?'Tunnel: ':'Тунель: ')+'<a href="'+esc(safeLinkUrl(t.url))+'" rel="noopener noreferrer" target="_blank" style="color:var(--a1)">'
           + esc(t.url.replace('https://','')) + '</a>'
         : (LANG==='ru'?'🌐 Туннель: адрес не найден (нет лога cloudflared)':LANG==='en'?'🌐 Tunnel: no address found (no cloudflared log)':'🌐 Тунель: адресу не знайдено (немає логу cloudflared)');
     }).catch(()=>{});

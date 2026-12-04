@@ -113,6 +113,7 @@ async function loadEldorado(force=false){
   try{ local = JSON.parse(localStorage.getItem('eldorado_sales')||'[]') || []; }catch(e){ local = []; }
   try{
     const r = await fetch('/api/eldorado').then(x=>x.json());
+    _edRev = r.rev || '';              // optimistic-lock: без цього save перетирав чужі зміни
     const srv = Array.isArray(r.sales) ? r.sales : [];
     if(!srv.length){
       // порожньо на сервері — значить порожньо. Кеш браузера не переносимо.
@@ -329,10 +330,10 @@ function renderEldorado(){
 
   // Підсумки по поточному фільтру
   const total       = edFilt.reduce((a,s)=>a+(s.price||0),0);
-  const totalProfit = edFilt.reduce((a,s)=>a+(s.profit||0),0);
+  const totalProfit = edFilt.reduce((a,s)=>a+(s.profit||0)-Number(s.expenses||0),0);
   const totalFee    = edFilt.reduce((a,s)=>a+(s.fee||0),0);
   const totalBuy    = edFilt.reduce((a,s)=>a+(s.buy||0),0);
-  const plProfit    = purchases.reduce((a,p)=>a+(p.afterFee||0),0);
+  const plProfit    = purchases.reduce((a,p)=>a+(p.afterFee||0)-Number(p.expenses||0),0);
   const combined    = plProfit + totalProfit;
   if(sum){
     const uah = _rate ? ' <span style="color:var(--mu)">(₴'+(totalProfit*_rate).toFixed(2)+')</span>' : '';
@@ -372,7 +373,7 @@ function renderEdBreakdown(){
     map[k].count++;
     map[k].rev    += s.price||0;
     map[k].buy    += s.buy||0;
-    map[k].profit += s.profit||0;
+    map[k].profit += (s.profit||0) - Number(s.expenses||0);
   });
   const rows = Object.entries(map).sort((a,b)=>b[1].profit-a[1].profit);
   const max = Math.max(...rows.map(r=>Math.abs(r[1].profit)), 1);
@@ -665,9 +666,9 @@ function renderSupCards(list){
     return;
   }
   box.innerHTML = list.map(s=>
-    '<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid '+(s.color||'var(--mu)')+';border-radius:10px;padding:10px 14px;min-width:130px">'
-    + '<div style="font-size:11px;color:var(--mu)">'+(s.emoji||'')+' '+esc(s.name)+'</div>'
-    + '<div style="font-size:18px;font-weight:700;color:'+(s.color||'var(--tx)')+'">'+(s.count||0)+'</div></div>'
+    '<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid '+esc(String(s.color||'var(--mu)'))+';border-radius:10px;padding:10px 14px;min-width:130px">'
+    + '<div style="font-size:11px;color:var(--mu)">'+esc(String(s.emoji||''))+' '+esc(s.name)+'</div>'
+    + '<div style="font-size:18px;font-weight:700;color:'+esc(String(s.color||'var(--tx)'))+'">'+Number(s.count||0)+'</div></div>'
   ).join('');
   // оновимо селект
   const sel = g('supSrc');

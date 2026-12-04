@@ -16,8 +16,8 @@ echo Встав SERVER з Ledger: Аналітика/Таобао - Налашт
 set /p GT_SERVER=Server (напр. https://ledger.example.com): 
 echo Встав TOKEN звідти ж.
 set /p GT_TOKEN=Token: 
-if "%GT_SERVER%"=="" ( echo [ERROR] Server порожній. & pause & exit /b 1 )
-if "%GT_TOKEN%"=="" ( echo [ERROR] Token порожній. & pause & exit /b 1 )
+if not defined GT_SERVER ( echo [ERROR] Server порожній. & pause & exit /b 1 )
+if not defined GT_TOKEN ( echo [ERROR] Token порожній. & pause & exit /b 1 )
 python -c "import json,os;json.dump({'server':os.environ['GT_SERVER'].strip().rstrip('/'),'token':os.environ['GT_TOKEN'].strip()},open('config.json','w',encoding='utf-8'),ensure_ascii=False,indent=2)"
 if errorlevel 1 ( echo [ERROR] Не вдалося записати config.json. & pause & exit /b 1 )
 echo.

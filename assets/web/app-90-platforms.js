@@ -456,7 +456,10 @@ function tbRenderGames(games){
     lots.forEach(function(i){ const v=Number(i.price_cny||0); if(v>0 && (!minCny || v<minCny)) minCny=v; });
     const sm = sumBy[x.name] || null;
     const sup = sm && sm.sup_min ? Number(sm.sup_min) : 0;
-    const ratio = (minCny>0 && sup>0) ? (sup/minCny) : (sm && sm.tb_min>0 ? sm.sup_min/sm.tb_min : 0);
+    // minCny — юані, sup — USD: порівнювати напряму можна лише після конверсії
+    const _fx = Number(window._tbUsdCny) > 0 ? Number(window._tbUsdCny) : 7.2;
+    const tbMinUsd = sm && Number(sm.tb_min) > 0 ? Number(sm.tb_min) : (minCny > 0 ? minCny / _fx : 0);
+    const ratio = (tbMinUsd>0 && sup>0) ? (sup/tbMinUsd) : 0;
     const priceTxt = minCny>0 ? '¥'+minCny.toFixed(2) : (sm && sm.tb_min ? '¥'+Number(sm.tb_min).toFixed(2) : '—');
     const meta = (sup>0 ? 'постачальник $'+sup.toFixed(2)+' · ×'+(ratio?ratio.toFixed(1):'—') : lots.length+' лотів');
     const badge = x.custom ? '<span class="tb-badge blue">своя</span>'
@@ -551,7 +554,7 @@ async function loadTaobao(statusOnly){
   try{
     const d = await fetch('/api/taobao').then(r => r.json());
     tbItems = d.items || [];
-    try{ tbRenderGames(d.games || []); }catch(e){}
+    try{ window._tbUsdCny = d.usd_cny; tbRenderGames(d.games || []); }catch(e){}
     try{ tbRenderKpis(d); }catch(e){}
     const ci = g('tbCartInfo');
     if(ci){

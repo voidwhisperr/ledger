@@ -98,6 +98,9 @@ class PostRoutes:
             print(f"  🔑 device login · IP {ip}", flush=True)
             return
         _admin_p = self.path.split("?")[0]
+        if _admin_p in ("/admin", "/hosting"):
+            self._admin_login(_admin_p)
+            return
         if _admin_p in _G()._ADMIN_ACTION_PATHS:
             # Separate cookie session: do not fall through to dashboard CSRF.
             self._admin_action(_admin_p)
@@ -135,7 +138,14 @@ class PostRoutes:
             return
         if self.path == "/api/backup/import":
             try:
-                self._json(_G()._import_backup_zip(raw_body, self.headers.get("X-Backup-Password", "")))
+                _res = _G()._import_backup_zip(raw_body, self.headers.get("X-Backup-Password", ""))
+                if _res.get("ok"):
+                    # кеші в пам'яті не мають лишатися зі старими даними
+                    try:
+                        _G()._inv_load(); _G()._mailq_load()
+                    except Exception:
+                        pass
+                self._json(_res)
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -272,13 +282,22 @@ class PostRoutes:
                     data = _G()._clean_ed(data)
                 elif kind == "inv":
                     data = _G()._inv_clean(data)
-                elif kind in ("goal", "settings"):
+                elif kind == "settings":
+                    data = _G()._clean_settings_import(data)
+                elif kind == "goal":
                     if not isinstance(data, dict):
                         raise ValueError("backup must be an object")
                 elif kind == "mail":
                     if not isinstance(data, list):
                         raise ValueError("mail backup must be a list")
                 _G()._atomic_write(target, json.dumps(data, ensure_ascii=False, indent=2))
+                try:
+                    if kind == "inv":
+                        _G()._inv_load()
+                    elif kind == "mail":
+                        _G()._mailq_load()
+                except Exception:
+                    pass
                 self._json({"ok": True, "file": name, "kind": kind,
                             "count": len(data) if isinstance(data, list) else None})
             except Exception as e:
@@ -485,6 +504,9 @@ class PostRoutes:
             return
         if self.path in ("/api/license/register", "/api/license/release"):
             try:
+                if self._rate_limited():
+                    self._json({"ok": False, "error": "too many attempts"}, code=429)
+                    return
                 if not _G()._license_server_mode():
                     self._json({"ok": False, "error": "not a license server"}, code=404)
                     return
@@ -497,6 +519,8 @@ class PostRoutes:
                     _res = _G()._license_register_local(_key, _iid)
                 else:
                     _res = _G()._license_release_local(_key, _iid)
+                if not _res.get("ok"):
+                    self._note_auth_fail()      # rate-limit підбору ключів
                 self._json(_res)
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)[:200]}, code=409)
@@ -739,15 +763,21 @@ class PostRoutes:
                         _cd = str(cloud_dir or "").strip()[:500]
                         if _cd:
                             _bad = False
-                            if ".." in _cd or not os.path.isabs(_cd):
+                            if not os.path.isabs(_cd):
                                 _bad = True
                             else:
-                                _norm = os.path.normpath(_cd)
-                                for _pfx in ("/etc", "/root", "/usr", "/bin", "/sbin", "/boot",
-                                             "/dev", "/proc", "/sys", "/lib", "/var/run"):
-                                    if _norm == _pfx or _norm.startswith(_pfx + "/"):
-                                        _bad = True
-                                        break
+                                # realpath обов'язковий: symlink міг вести в /etc або інший том
+                                _real = os.path.realpath(_cd)
+                                if os.path.dirname(_real) == _real:      # корінь диска/ФС
+                                    _bad = True
+                                else:
+                                    for _pfx in ("/etc", "/root", "/usr", "/bin", "/sbin", "/boot",
+                                                 "/dev", "/proc", "/sys", "/lib", "/var/run"):
+                                        if _real == _pfx or _real.startswith(_pfx + os.sep):
+                                            _bad = True
+                                            break
+                                if not _bad:
+                                    _cd = _real
                             if _bad:
                                 self._json({"ok": False, "error": "неприпустимий cloud_dir"}, code=400)
                                 return
@@ -1151,7 +1181,7 @@ class PostRoutes:
             tok = (os.environ.get("GT_COLLECTOR_TOKEN")
                    or (_G()._read_json(_G().SECRETS_FILE, {}) or {}).get("collector_token") or "")
             got = str(body.get("token") or self.headers.get("X-GT-TOKEN") or "")
-            if tok and got != tok:
+            if tok and not hmac.compare_digest(got.encode("utf-8"), tok.encode("utf-8")):
                 self._json({"ok": False, "error": "bad token"}, code=403)
                 return
             self._json(_G()._taobao_mod._taobao_enrich(body.get("rows") or [],
@@ -1167,7 +1197,7 @@ class PostRoutes:
             tok = (os.environ.get("GT_COLLECTOR_TOKEN")
                    or (_G()._read_json(_G().SECRETS_FILE, {}) or {}).get("collector_token") or "")
             got = str(body.get("token") or self.headers.get("X-GT-TOKEN") or "")
-            if tok and got != tok:
+            if tok and not hmac.compare_digest(got.encode("utf-8"), tok.encode("utf-8")):
                 self._json({"ok": False, "error": "bad token"}, code=403)
                 return
             _G()._taobao["agent_seen"] = time.time()
@@ -1186,7 +1216,7 @@ class PostRoutes:
             tok = os.environ.get("GT_COLLECTOR_TOKEN") or \
                   (_G()._read_json(_G().SECRETS_FILE, {}) or {}).get("collector_token") or ""
             got = str(body.get("token") or self.headers.get("X-GT-TOKEN") or "")
-            if tok and got != tok:
+            if tok and not hmac.compare_digest(got.encode("utf-8"), tok.encode("utf-8")):
                 self._json({"ok": False, "error": "bad token"}, code=403)
                 return
             res = _G()._taobao_upsert(body)
@@ -1226,7 +1256,7 @@ class PostRoutes:
                     _G()._inventory.extend(data)
                 if not _G()._inv_save_http(self):
                     return
-                self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().PL_FILE)})
+                self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().INVENTORY_FILE)})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -1459,7 +1489,12 @@ class PostRoutes:
                     # Валюта замовлення (FunPay показує € / $ / ₽). У P&L/ELDORADO
                     # зберігаємо USD, тож перераховуємо за курсом, а оригінал
                     # лишаємо в origPrice/origCurrency для історії.
-                    _orig_price, _orig_cur = price, str(item.get("currency") or "USD").upper()[:3] or "USD"
+                    try:
+                        _body_fld = _G()._parse_order_fields(item.get("body") or "")
+                    except Exception:
+                        _body_fld = {}
+                    _orig_price, _orig_cur = price, str(
+                        item.get("currency") or _body_fld.get("currency") or "USD").upper()[:3] or "USD"
                     _usd_override = body.get("price_usd")
                     if _usd_override is not None:
                         try:
@@ -1482,6 +1517,10 @@ class PostRoutes:
                     except (TypeError, ValueError):
                         buy = 0.0
                     buy = max(0.0, min(buy, 1e6))
+                    _inv_id = str(body.get("inventoryId") or "").strip()[:64]
+                    if _inv_id and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", _inv_id):
+                        _inv_id = ""
+                    _inv_extra = {"inventoryId": _inv_id} if _inv_id else {}
                     today = datetime.date.today().isoformat()
                     _g = str(body.get("game") or "").strip()[:60]
                     if _g:
@@ -1495,13 +1534,15 @@ class PostRoutes:
                                "profit": round(price - fee - buy, 2),
                                "orderId": item.get("orderId") or "",
                                "category": item.get("platform") or "",
-                               "origPrice": _orig_price, "origCurrency": _orig_cur}
-                        data = _G()._read_json_strict(_G().ED_FILE, [])
-                        if not isinstance(data, list):
-                            data = []
-                        data.append(rec)
-                        data = _G()._clean_ed(data)
-                        _G()._atomic_dump(_G().ED_FILE, data)
+                               "origPrice": _orig_price, "origCurrency": _orig_cur,
+                               **_inv_extra}
+                        with _G()._WRITE_LOCK:
+                            data = _G()._read_json_strict(_G().ED_FILE, [])
+                            if not isinstance(data, list):
+                                data = []
+                            data.append(rec)
+                            data = _G()._clean_ed(data)
+                            _G()._atomic_dump(_G().ED_FILE, data)
                         item["added_to"] = "ELDORADO"
                     else:
                         src = {"ZeusX": "zeusx", "FunPay": "funpay"}.get(
@@ -1511,14 +1552,27 @@ class PostRoutes:
                                "buy": buy, "sell": price,
                                "orderId": item.get("orderId") or "",
                                "origPrice": _orig_price, "origCurrency": _orig_cur,
-                               "qty": 1, "platform": src}
-                        data = _G()._read_json_strict(_G().PL_FILE, [])
-                        if not isinstance(data, list):
-                            data = []
-                        data.append(rec)
-                        data = _G()._clean_pl(data)
-                        _G()._atomic_dump(_G().PL_FILE, data)
+                               "qty": 1, "platform": src, **_inv_extra}
+                        with _G()._WRITE_LOCK:
+                            data = _G()._read_json_strict(_G().PL_FILE, [])
+                            if not isinstance(data, list):
+                                data = []
+                            data.append(rec)
+                            data = _G()._clean_pl(data)
+                            _G()._atomic_dump(_G().PL_FILE, data)
                         item["added_to"] = "P&L"
+                    if _inv_id:
+                        try:
+                            with _G()._inv_lock:
+                                for _x in _G()._inventory:
+                                    if isinstance(_x, dict) and str(_x.get("id")) == _inv_id:
+                                        _x["status"] = "sold"
+                                        _x["sold_at"] = int(time.time())
+                                        _x["sale_id"] = str(rec.get("id") or "")
+                                        break
+                            _G()._inv_save()
+                        except Exception as _ie:
+                            print(f"  ⚠ inventory link: {_ie}", flush=True)
                     item["status"] = "added"
                 else:
                     self._json({"ok": False, "error": "unknown action"}, code=400); return
@@ -1552,20 +1606,26 @@ class PostRoutes:
                                     "Для навмисного очищення надішліть force:true"},
                                    code=409)
                         return
-                _rev = str(body.get("rev") or "").strip()
-                if _rev and _rev != _G()._file_rev(_G().PL_FILE):
-                    self._json({"ok": False, "stale": True,
-                                "error": "дані змінилися на іншому пристрої — перезавантажте"},
-                               code=409)
-                    return
-                _old_pl = _G()._read_json(_G().PL_FILE, []) or []
-                if (self._role() != "owner" and isinstance(_old_pl, list) and len(_old_pl) >= 10
-                        and len(data) < max(1, len(_old_pl) // 2)):
-                    self._json({"ok": False, "error": "масове видалення угод — лише власник"}, code=403)
-                    return
-                _G()._atomic_dump(_G().PL_FILE, data)   # snapshot робить сам dump
+                with _G()._WRITE_LOCK:
+                    _rev = str(body.get("rev") or "").strip()
+                    if _rev and _rev != _G()._file_rev(_G().PL_FILE):
+                        self._json({"ok": False, "stale": True,
+                                    "error": "дані змінилися на іншому пристрої — перезавантажте"},
+                                   code=409)
+                        return
+                    _old = _G()._read_json(_G().PL_FILE, []) or []
+                    if self._role() != "owner" and isinstance(_old, list):
+                        _old_ids = {str(x.get("id")) for x in _old if isinstance(x, dict)}
+                        _new_ids = {str(x.get("id")) for x in data if isinstance(x, dict)}
+                        _removed = len(_old_ids - _new_ids)
+                        if _old_ids and _removed > max(3, int(len(_old_ids) * 0.1)):
+                            self._json({"ok": False, "error": "масове видалення угод — лише власник"},
+                                       code=403)
+                            return
+                    _G()._atomic_dump(_G().PL_FILE, data)   # snapshot робить сам dump
+                    _new_rev = _G()._file_rev(_G().PL_FILE)
                 _G()._audit("deals.save", count=len(data))
-                self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().PL_FILE)})
+                self._json({"ok": True, "count": len(data), "rev": _new_rev})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:
@@ -1586,20 +1646,26 @@ class PostRoutes:
                                     "Для навмисного очищення надішліть force:true"},
                                    code=409)
                         return
-                _rev = str(body.get("rev") or "").strip()
-                if _rev and _rev != _G()._file_rev(_G().ED_FILE):
-                    self._json({"ok": False, "stale": True,
-                                "error": "дані змінилися на іншому пристрої — перезавантажте"},
-                               code=409)
-                    return
-                _old_ed = _G()._read_json(_G().ED_FILE, []) or []
-                if (self._role() != "owner" and isinstance(_old_ed, list) and len(_old_ed) >= 10
-                        and len(data) < max(1, len(_old_ed) // 2)):
-                    self._json({"ok": False, "error": "масове видалення продажів — лише власник"}, code=403)
-                    return
-                _G()._atomic_dump(_G().ED_FILE, data)   # snapshot робить сам dump
+                with _G()._WRITE_LOCK:
+                    _rev = str(body.get("rev") or "").strip()
+                    if _rev and _rev != _G()._file_rev(_G().ED_FILE):
+                        self._json({"ok": False, "stale": True,
+                                    "error": "дані змінилися на іншому пристрої — перезавантажте"},
+                                   code=409)
+                        return
+                    _old = _G()._read_json(_G().ED_FILE, []) or []
+                    if self._role() != "owner" and isinstance(_old, list):
+                        _old_ids = {str(x.get("id")) for x in _old if isinstance(x, dict)}
+                        _new_ids = {str(x.get("id")) for x in data if isinstance(x, dict)}
+                        _removed = len(_old_ids - _new_ids)
+                        if _old_ids and _removed > max(3, int(len(_old_ids) * 0.1)):
+                            self._json({"ok": False, "error": "масове видалення продажів — лише власник"},
+                                       code=403)
+                            return
+                    _G()._atomic_dump(_G().ED_FILE, data)   # snapshot робить сам dump
+                    _new_rev = _G()._file_rev(_G().ED_FILE)
                 _G()._audit("eldorado.save", count=len(data))
-                self._json({"ok": True, "count": len(data), "rev": _G()._file_rev(_G().ED_FILE)})
+                self._json({"ok": True, "count": len(data), "rev": _new_rev})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             except Exception as e:

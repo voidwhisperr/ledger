@@ -15,6 +15,24 @@ import time
 import types
 
 import taobao_core
+import sys
+
+def _G():
+    """Модуль game_tracker.py (живий стан застосунку)."""
+    mod = sys.modules.get("game_tracker")
+    if mod is not None:
+        return mod
+    mod = sys.modules.get("__main__")
+    if mod is not None and getattr(mod, "APP_VERSION", None):
+        return mod
+    for m in list(sys.modules.values()):
+        f = getattr(m, "__file__", "") or ""
+        if f.endswith("game_tracker.py"):
+            return m
+    return mod
+
+
+
 
 UD = {}                      # ін'єкції
 SETTINGS_FILE = ""
@@ -81,6 +99,16 @@ LANDED_PCT = taobao_core.LANDED_PCT if taobao_core else 0.07
 TAOBAO_SKIP_GAMES = set(taobao_core.SKIP_GAMES) if taobao_core else {"Genshin", "Honkai Star Rail"}
 _taobao_lock = threading.Lock()
 USD_CNY = taobao_core.USD_CNY if taobao_core else 7.2
+
+
+def _usd_cny_now():
+    """Поточний курс USD→CNY із налаштувань (а не статичні 7.2)."""
+    try:
+        stt = _G()._read_json(_G().SETTINGS_FILE, {}) or {}
+        v = float(stt.get("usd_cny") or 0)
+        return v if v > 0 else USD_CNY
+    except Exception:
+        return USD_CNY
 
 
 
@@ -263,7 +291,7 @@ def _taobao_upsert(body):
                 "title_en": _taobao_en(title),
                 "region": _taobao_region(title),
                 "price_cny": round(price, 2),
-                "price_usd": round(price / USD_CNY, 2),
+                "price_usd": round(price / _usd_cny_now(), 2),
                 "sold": str(it.get("sold") or "")[:12],
                 "segment": _taobao_segment(title),
                 "game": game or rec.get("game") or "",
@@ -394,6 +422,8 @@ def taobao_data():
             "agent_seen": seen, "agent_online": agent_online,
             "agent_ago": (int(now - seen) if seen else None),
             "progress": pg,
+            "scan": _taobao.get("scan") or [],
+            "scan_games": _taobao.get("scan_games") or [],
             "items": items, "runs": _taobao["runs"][:20],
             "landed_pct": LANDED_PCT,
             "min_cny": float(stt.get("taobao_min_cny") or 5),

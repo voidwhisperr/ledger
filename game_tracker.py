@@ -55,6 +55,7 @@ import ledger_net
 from ledger_net import (_dpapi_protect,
     _dpapi_unprotect,
     _lan_ips,
+    _pinned_handlers,
     _url_public_ok,
     _sitemap_handles,
     _smart_get)
@@ -148,6 +149,7 @@ from ledger_backup import (_build_backup_zip,
     _restore_test_backup,
     _verify_backup_zip,
     _inspect_backup_zip,
+    _read_backup_members,
     _decrypt_backup,
     _apply_backup_import,
     _backup_team_export,
@@ -206,7 +208,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.77"
+APP_VERSION = "1.66.78"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -1389,7 +1391,18 @@ def _tg_bot_loop():
                 offset = max(offset, int(upd.get("update_id") or 0) + 1)
                 if upd.get("pre_checkout_query"):
                     _q = upd["pre_checkout_query"]
-                    _ok = str(_q.get("invoice_payload") or "").startswith("ledger:")
+                    _payload = str(_q.get("invoice_payload") or "")
+                    _p_parts = _payload.split(":")
+                    _ok = (len(_p_parts) >= 3 and _p_parts[0] == "ledger")
+                    if _ok:
+                        _plan = "team" if _p_parts[1] == "team" else "solo"
+                        try:
+                            _want = _stars_price(_plan)
+                        except Exception:
+                            _want = 0
+                        _ok = (str(_q.get("currency") or "") == "XTR"
+                               and int(_q.get("total_amount") or 0) == _want
+                               and str((_q.get("from") or {}).get("id") or "") == allowed)
                     try:
                         _tg_api("answerPreCheckoutQuery", {
                             "pre_checkout_query_id": _q.get("id"), "ok": _ok,
@@ -1403,9 +1416,18 @@ def _tg_bot_loop():
                     continue
                 _txt = (_msg.get("text") or "").strip().lower()
                 if _txt.startswith("/buy"):
+                    _chat = str((_msg.get("chat") or {}).get("id") or "")
+                    if not allowed or _chat != allowed:
+                        # інвойс створює лише власник: інакше будь-хто міг
+                        # змушувати бота слати рахунки/збирати статистику
+                        try:
+                            _tg_api("sendMessage", {"chat_id": _chat or allowed,
+                                                    "text": "⛔ /buy доступна лише власнику бота."})
+                        except Exception:
+                            pass
+                        continue
                     try:
-                        _tg_send_invoice(str((_msg.get("chat") or {}).get("id") or allowed),
-                                         "team" if "team" in _txt else "solo")
+                        _tg_send_invoice(allowed, "team" if "team" in _txt else "solo")
                     except Exception as _be:
                         print(f"  ⚠ invoice: {_be}", flush=True)
                     continue
@@ -1488,7 +1510,8 @@ def _inv_public(x):
     acc = str(x.get("account") or "")
     hint = acc.strip().splitlines()[0][:40] if acc.strip() else ""
     out["has_account"] = bool(acc.strip())
-    out["account_hint"] = ("••••••••" if (_vault_enabled() and acc.strip()) else hint)
+    # навіть без Vault не віддаємо логін у список: лише факт «є дані»
+    out["account_hint"] = ("••••••••" if acc.strip() else "")
     return out
 
 
@@ -1619,8 +1642,9 @@ def supplier_roi():
                     row["days"].append(max(0, (datetime.date.fromtimestamp(ts) - d0).days))
             except Exception:
                 pass
-        else:
+        elif status == "in_stock":
             row["stock"] += 1
+        # written_off / інші статуси не є ні складом, ні продажем
     out = []
     for r in agg.values():
         sold_cost = r["sold_cost"]
@@ -2226,6 +2250,7 @@ def do_backup():
                         print(f"  ⚠ Restore test: {_rt.get('error')}", flush=True)
                     made.append(_ename)
                 except Exception as e:
+                    _verify_status = "failed: " + str(e)[:100]
                     print(f"  ⚠ Encrypted backup: {e}", flush=True)
         if made:
             print(f"  💾 Backup: {', '.join(made)}", flush=True)
@@ -2668,7 +2693,8 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_safe_opener = urllib.request.build_opener(_SafeRedirectHandler)
+_safe_opener = urllib.request.build_opener(
+    _SafeRedirectHandler, *_pinned_handlers())
 
 
 
@@ -3142,41 +3168,11 @@ def _import_backup_zip(raw, password=""):
     атомарний запис; будь-яка помилка запису відкочує вже змінені файли."""
     if not raw:
         raise ValueError("порожній файл")
-    raw = _decrypt_backup(raw, password)
-    if len(raw) > 50 * 1024 * 1024:
-        raise ValueError("файл завеликий (>50 МБ)")
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(raw))
-    except Exception as e:
-        raise ValueError(f"це не zip-бекап: {e}")
-    with zf:
-        names = set(zf.namelist())
-        if not names:
-            raise ValueError("zip порожній")
-        # Ліміти РАНІШЕ за будь-яке читання: zf.read() розпаковує повністю,
-        # тому 700 МБ manifest.json у 700 КБ файлі давав 1.1 ГБ RSS (Bug 2026-12-02).
-        _infos = zf.infolist()
-        total_unpacked = sum(int(i.file_size or 0) for i in _infos)
-        if total_unpacked > 80 * 1024 * 1024:
-            raise ValueError("zip розпаковується занадто сильно (>80 МБ)")
-        if any(int(i.file_size or 0) > 40 * 1024 * 1024 for i in _infos):
-            raise ValueError("файл у zip більший за 40 МБ")
-        manifest = {}
-        if "manifest.json" in names:
-            try:
-                manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
-            except Exception:
-                manifest = {}
-        # 1) читання + перевірка sha256
-        loaded_raw = {}
-        for name in names:
-            if name not in _BACKUP_IMPORT_MAP:
-                continue
-            data = zf.read(name)
-            want = ((manifest.get("files") or {}).get(name) or {}).get("sha256")
-            if want and hashlib.sha256(data).hexdigest() != want:
-                raise ValueError(f"{name}: sha256 не збігається — файл пошкоджено")
-            loaded_raw[name] = data
+    # Потокове читання з реальним підрахунком байтів + обов'язковий manifest:
+    # ZipInfo.file_size можна підробити, а без manifest перевірки цілісності немає.
+    manifest, members = _read_backup_members(raw, password)
+    loaded_raw = {name: data for name, data in members.items()
+                  if name in _BACKUP_IMPORT_MAP}
     if not loaded_raw:
         raise ValueError("у zip немає файлів трекера")
 
@@ -3697,7 +3693,6 @@ class _BoundedHTTPServer(http.server.ThreadingHTTPServer):
 
 
 class Handler(HttpMixin, PostRoutes, GetRoutes, http.server.BaseHTTPRequestHandler):
-    timeout = 30   # обриваємо повільні/завислі з'єднання (slowloris)
     server_version = "Ledger"
     sys_version = ""
     html_bytes = b""
@@ -4122,13 +4117,13 @@ def _admin_login_page(back="/admin"):
     title = "Hosting admin" if back == "/hosting" else "Ledger admin"
     return ("<!doctype html><meta charset='utf-8'><title>%s</title>"
             "<body style='font:14px system-ui;background:#0d1017;color:#e9ebf2;padding:40px'>"
-            "<h2>%s</h2><form method='get' action='%s'>"
+            "<h2>%s</h2><form method='post' action='%s'>"
             "<input name='token' type='password' placeholder='admin token' autocomplete='off' "
             "style='padding:8px;width:320px'>"
             "<button style='padding:8px 14px'>Open</button></form>"
-            "<p style='color:#8b93a1;max-width:540px'>The token is exchanged once for a signed, "
-            "HttpOnly, SameSite=Strict session cookie; later pages and all actions use only that "
-            "cookie plus a CSRF token.</p></body>"
+            "<p style='color:#8b93a1;max-width:540px'>The token is sent in the POST body (never in "
+            "the URL, where it would leak into proxies and browser history) and exchanged once "
+            "for a signed, HttpOnly, SameSite=Strict session cookie.</p></body>"
             % (title, title, back))
 
 
@@ -4171,14 +4166,14 @@ def _hosting_page(csrf):
                        _html_mod.escape(state),
                        _html_mod.escape(str(c.get("notes") or "")[:60]),
                        actions))
-        if c.get("password"):
+        if c.get("service") or c.get("port"):
             _bs = _client_backups(c.get("id"))
             rows.append("<tr><td colspan='8' style='color:#8b93a1;font-size:11px'>"
-                        "service: <code>%s</code> · port: %s · password: <code>%s</code>"
+                        "service: <code>%s</code> · port: %s · password: "
+                        "<em>shown once at creation; reset via re-provision</em>"
                         " · disk: %s · backups: %d%s</td></tr>"
                         % (_html_mod.escape(str(c.get("service") or "")),
                            _html_mod.escape(str(c.get("port") or "")),
-                           _html_mod.escape(str(c.get("password"))),
                            _html_mod.escape(_client_disk(c.get("id"))),
                            len(_bs),
                            (" · last: " + _bs[0]["name"]) if _bs else ""))
@@ -4424,6 +4419,10 @@ def _tg_stars_fulfilled(msg):
     try:
         sp = msg.get("successful_payment") or {}
         chat = str((msg.get("chat") or {}).get("id") or "")
+        _allowed = str((_tg_cfg() or {}).get("chat_id") or "")
+        if _allowed and chat != _allowed:
+            print("  ⚠ Stars: payment from a foreign chat ignored", flush=True)
+            return
         payload = str(sp.get("invoice_payload") or "")
         parts = payload.split(":")
         if len(parts) < 3 or parts[0] != "ledger":
@@ -4448,6 +4447,7 @@ def _tg_stars_fulfilled(msg):
             pass
         plan = "team" if parts[1] == "team" else "plus"
         days = int(parts[2]) if str(parts[2]).isdigit() else 30
+        days = max(1, min(3650, days))
         key = _license_make_claim(plan, days)
         _payment_add({"ts": int(time.time()), "platform": "telegram_stars",
                       "plan": plan, "days": days, "amount": sp.get("total_amount"),
@@ -4630,34 +4630,35 @@ def _maybe_auto_add_order(item):
         platform = str(item.get('platform') or '')
         today = datetime.date.today().isoformat()
         title = str(item.get('game') or item.get('subject') or platform or 'Продаж')[:200]
-        if platform == 'Eldorado':
-            fee = round(price * ED_FEE, 2)
-            rec = {'id': int(time.time() * 1000), 'date': today, 'title': title,
-                   'price': price, 'buy': 0.0, 'fee': fee,
-                   'profit': round(price - fee, 2),
-                   'orderId': item.get('orderId') or '',
-                   'origPrice': orig_price, 'origCurrency': _cur,
-                   'category': platform}
-            data = _read_json(ED_FILE, []) or []
-            if not isinstance(data, list):
-                data = []
-            data.append(rec)
-            _atomic_dump(ED_FILE, _clean_ed(data))
-            item['added_to'] = 'ELDORADO'
-        else:
-            src = {'ZeusX': 'zeusx', 'FunPay': 'funpay'}.get(platform, 'other')
-            rec = {'id': int(time.time() * 1000), 'date': today, 'title': title,
-                   'src': src, 'srcName': platform or 'Інше',
-                   'buy': 0.0, 'sell': price,
-                   'orderId': item.get('orderId') or '',
-                   'origPrice': orig_price, 'origCurrency': _cur,
-                   'qty': 1, 'platform': src}
-            data = _read_json(PL_FILE, []) or []
-            if not isinstance(data, list):
-                data = []
-            data.append(rec)
-            _atomic_dump(PL_FILE, _clean_pl(data))
-            item['added_to'] = 'P&L'
+        with _WRITE_LOCK:
+            if platform == 'Eldorado':
+                fee = round(price * ED_FEE, 2)
+                rec = {'id': int(time.time() * 1000), 'date': today, 'title': title,
+                       'price': price, 'buy': 0.0, 'fee': fee,
+                       'profit': round(price - fee, 2),
+                       'orderId': item.get('orderId') or '',
+                       'origPrice': orig_price, 'origCurrency': _cur,
+                       'category': platform}
+                data = _read_json(ED_FILE, []) or []
+                if not isinstance(data, list):
+                    data = []
+                data.append(rec)
+                _atomic_dump(ED_FILE, _clean_ed(data))
+                item['added_to'] = 'ELDORADO'
+            else:
+                src = {'ZeusX': 'zeusx', 'FunPay': 'funpay'}.get(platform, 'other')
+                rec = {'id': int(time.time() * 1000), 'date': today, 'title': title,
+                       'src': src, 'srcName': platform or 'Інше',
+                       'buy': 0.0, 'sell': price,
+                       'orderId': item.get('orderId') or '',
+                       'origPrice': orig_price, 'origCurrency': _cur,
+                       'qty': 1, 'platform': src}
+                data = _read_json(PL_FILE, []) or []
+                if not isinstance(data, list):
+                    data = []
+                data.append(rec)
+                _atomic_dump(PL_FILE, _clean_pl(data))
+                item['added_to'] = 'P&L'
         item['status'] = 'auto_added'
         item['auto_added_at'] = int(time.time())
         _mailq_save()

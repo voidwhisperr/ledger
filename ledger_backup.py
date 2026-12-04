@@ -33,6 +33,87 @@ def bind(ns, names):
         globals()[n] = ns[n]
 
 
+
+BACKUP_MAX_RAW = 50 * 1024 * 1024        # стиснений файл
+BACKUP_MAX_UNPACKED = 80 * 1024 * 1024   # сумарний розпакований розмір
+BACKUP_MAX_FILE = 40 * 1024 * 1024       # один файл
+BACKUP_MAX_ENTRIES = 500
+
+
+def _read_backup_members(raw, password="", require_manifest=True):
+    """Безпечно читає zip-бекап у пам'ять із РЕАЛЬНИМ лічильником байтів.
+
+    ZipInfo.file_size підробляється: заголовок може казати 1 КБ, а реально
+    розпакуватись 1 ГБ. Тому кожен entry читається шматками, а ліміти
+    рахуються за фактично прочитаними байтами. Повертає (manifest, members).
+    """
+    raw = _decrypt_backup(raw, password)
+    if len(raw) > BACKUP_MAX_RAW:
+        raise ValueError("файл завеликий (>50 МБ)")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise ValueError("це не zip-бекап")
+    members = {}
+    total = 0
+    with zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        if len(infos) > BACKUP_MAX_ENTRIES:
+            raise ValueError("забагато файлів у бекапі (>%d)" % BACKUP_MAX_ENTRIES)
+        for info in infos:
+            name = str(info.filename or "")
+            if not name or name.startswith("/") or "\\" in name or ".." in name.split("/"):
+                raise ValueError("небезпечне ім'я файлу в бекапі")
+            if name in members:
+                raise ValueError("дубльований файл у бекапі: " + name)
+            chunks = []
+            size = 0
+            with zf.open(info) as fh:
+                while True:
+                    chunk = fh.read(1 << 20)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    total += len(chunk)
+                    if size > BACKUP_MAX_FILE:
+                        raise ValueError("%s: файл більший за 40 МБ" % name)
+                    if total > BACKUP_MAX_UNPACKED:
+                        raise ValueError("бекап розпаковується завелико (>80 МБ)")
+                    chunks.append(chunk)
+            if int(getattr(info, "file_size", size) or 0) > BACKUP_MAX_FILE:
+                raise ValueError("%s: файл більший за 40 МБ" % name)
+            members[name] = b"".join(chunks)
+    if not members:
+        raise ValueError("zip порожній")
+    manifest = {}
+    if "manifest.json" in members:
+        try:
+            manifest = json.loads(members["manifest.json"].decode("utf-8"))
+        except Exception as e:
+            raise ValueError("manifest.json пошкоджений: %s" % e)
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+            raise ValueError("manifest.json некоректний")
+    elif require_manifest:
+        raise ValueError("у бекапі немає manifest.json — цілісність перевірити неможливо")
+    else:
+        manifest = {"files": {}}
+    listed = manifest.get("files") or {}
+    if listed:
+        for name, meta in listed.items():
+            if name not in members:
+                raise ValueError("%s: відсутній у бекапі" % name)
+            want = str((meta or {}).get("sha256") or "")
+            got = hashlib.sha256(members[name]).hexdigest()
+            if not want or not hmac.compare_digest(got, want):
+                raise ValueError("%s: sha256 не збігається — файл пошкоджено" % name)
+        # кожен файл даних мусить бути в маніфесті, інакше його можна підмінити
+        for name in members:
+            if name == "manifest.json":
+                continue
+            if name not in listed:
+                raise ValueError("%s: немає в manifest.json (підміна файлу)" % name)
+    return manifest, members
+
 def _build_backup_zip():
     """zip з даними трекера + manifest sha256.
 
@@ -84,104 +165,57 @@ def _build_backup_zip():
 
 
 def _restore_test_backup(raw, password=""):
-    """Безпечний restore-test у тимчасовій папці: розпаковує, парсить JSON, прибирає."""
-    import tempfile
-    raw = _decrypt_backup(raw, password)
-    tmp = tempfile.mkdtemp(prefix="ledger_restore_")
+    """Restore-test БЕЗ розпакування на диск: parse JSON у пам'яті."""
     try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            _total = sum(i.file_size for i in z.infolist())
-            if _total > 80 * 1024 * 1024:
-                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
-            names = set(z.namelist())
-            manifest = json.loads(z.read("manifest.json").decode("utf-8")) if "manifest.json" in names else {}
-            allowed = {".gt_pl.json", ".gt_eldorado.json", ".gt_goal.json",
-                       ".gt_settings.json", ".gt_taobao.json", ".gt_imported.json",
-                       ".gt_sitemap.json", ".gt_scraper.json", ".gt_mail_queue.json",
-                       ".gt_inventory.json", ".gt_cashflow.json", ".gt_team.json",
-                       ".gt_audit.json"}
-            counts = {}
-            for name in names:
-                if name not in allowed:
-                    continue
-                path = z.extract(name, tmp)
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                if name == ".gt_pl.json":
-                    counts["pl"] = len(data) if isinstance(data, list) else 0
-                elif name == ".gt_eldorado.json":
-                    counts["ed"] = len(data) if isinstance(data, list) else 0
-                elif name == ".gt_goal.json":
-                    counts["goal"] = len(data) if isinstance(data, list) else 0
-            return {"ok": True, "counts": counts, "files": len(names),
-                    "created": manifest.get("created"), "version": manifest.get("version")}
+        manifest, members = _read_backup_members(raw, password)
+        allowed = {".gt_pl.json", ".gt_eldorado.json", ".gt_goal.json",
+                   ".gt_settings.json", ".gt_taobao.json", ".gt_imported.json",
+                   ".gt_sitemap.json", ".gt_scraper.json", ".gt_mail_queue.json",
+                   ".gt_inventory.json", ".gt_cashflow.json", ".gt_team.json",
+                   ".gt_audit.json"}
+        counts = {}
+        for name in members:
+            if name not in allowed:
+                continue
+            data = json.loads(members[name].decode("utf-8"))
+            if name == ".gt_pl.json":
+                counts["pl"] = len(data) if isinstance(data, list) else 0
+            elif name == ".gt_eldorado.json":
+                counts["ed"] = len(data) if isinstance(data, list) else 0
+            elif name == ".gt_goal.json":
+                counts["goal"] = len(data) if isinstance(data, list) else 0
+        return {"ok": True, "counts": counts, "files": len(members),
+                "created": manifest.get("created"), "version": manifest.get("version")}
     except Exception as e:
         return {"ok": False, "error": str(e)[:200]}
-    finally:
-        try:
-            import shutil as _sh
-            _sh.rmtree(tmp, ignore_errors=True)
-        except Exception:
-            pass
 
 
 def _verify_backup_zip(raw, password=""):
-    """Перевіряє zip/enc: manifest + sha256 кожного файлу."""
-    raw = _decrypt_backup(raw, password)
+    """Перевіряє zip/enc: обов'язковий manifest + sha256 усіх файлів."""
     try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            _total = sum(i.file_size for i in z.infolist())
-            if _total > 80 * 1024 * 1024:
-                return {"ok": False, "error": "zip too large: %.0f MB" % (_total / 1048576.0)}
-            names = set(z.namelist())
-            if "manifest.json" not in names:
-                return {"ok": False, "error": "manifest.json відсутній"}
-            manifest = json.loads(z.read("manifest.json").decode("utf-8"))
-            bad = []
-            for name, meta in (manifest.get("files") or {}).items():
-                if name not in names:
-                    bad.append(name + ": missing"); continue
-                h = hashlib.sha256(z.read(name)).hexdigest()
-                if h != meta.get("sha256"):
-                    bad.append(name + ": sha256")
-            return {"ok": not bad, "error": "; ".join(bad[:5]) if bad else None,
-                    "files": len(manifest.get("files") or {}),
-                    "created": manifest.get("created")}
-    except zipfile.BadZipFile:
-        return {"ok": False, "error": "не zip"}
+        manifest, members = _read_backup_members(raw, password)
+        return {"ok": True, "error": None,
+                "files": len(manifest.get("files") or {}),
+                "created": manifest.get("created"),
+                "version": manifest.get("version")}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
 
 
 def _inspect_backup_zip(raw, password=""):
     """Перевіряє бекап без запису: manifest, файли, кількість записів."""
-    raw = _decrypt_backup(raw, password)
-    if len(raw) > 50 * 1024 * 1024:
-        raise ValueError("файл завеликий (>50 МБ)")
-    try:
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            names = z.namelist()
-            # захист від zip-бомби: ліміт на РОЗПАКОВАНИЙ розмір
+    manifest, members = _read_backup_members(raw, password)
+    counts = {}
+    for n, key in ((".gt_pl.json", "pl"), (".gt_eldorado.json", "ed"),
+                   (".gt_goal.json", "goal")):
+        if n in members:
             try:
-                _unpacked = sum(int(i.file_size) for i in z.infolist())
+                counts[key] = len(json.loads(members[n].decode("utf-8")) or [])
             except Exception:
-                raise ValueError("не вдалося перевірити розмір бекапу — відхилено")
-            if _unpacked > 80 * 1024 * 1024:
-                raise ValueError("бекап розпаковується завелико (>80 МБ)")
-            manifest = {}
-            if "manifest.json" in names:
-                manifest = json.loads(z.read("manifest.json").decode("utf-8"))
-            counts = {}
-            for n, key in ((".gt_pl.json", "pl"), (".gt_eldorado.json", "ed"),
-                           (".gt_goal.json", "goal")):
-                if n in names:
-                    try:
-                        counts[key] = len(json.loads(z.read(n).decode("utf-8")) or [])
-                    except Exception:
-                        counts[key] = 0
-            return {"ok": True, "files": names, "manifest": manifest,
-                    "counts": counts, "version": manifest.get("version"),
-                    "created": manifest.get("created")}
-    except zipfile.BadZipFile:
-        raise ValueError("це не zip-бекап")
+                counts[key] = 0
+    return {"ok": True, "files": sorted(members), "manifest": manifest,
+            "counts": counts, "version": manifest.get("version"),
+            "created": manifest.get("created")}
 
 
 def _decrypt_backup(raw, password):

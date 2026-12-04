@@ -188,7 +188,9 @@ def check_gmail(dry=False):
                                     "kind": kind, "subject": subject[:200],
                                     "body": _G()._strip_urls(body)[:800],
                                     "orderId": fld["orderId"], "price": fld["price"],
-                                    "game": fld["game"], "status": "new"})
+                                    "game": fld["game"],
+                                    "currency": fld.get("currency") or "",
+                                    "status": "new"})
                     if not _G()._tg_flag("order" if kind == "order" else "message"):
                         _mark(key, mid)
                         continue

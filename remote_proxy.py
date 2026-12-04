@@ -439,7 +439,8 @@ def start_proxy(remote, user="", password="", title="Ledger"):
             path = self.path.split("?", 1)[0]
             if path == _PROXY_PATH:
                 qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-                if (qs.get("t") or [""])[0] != token:
+                _got_t = (qs.get("t") or [""])[0]
+                if not hmac.compare_digest(_got_t.encode("utf-8"), token.encode("utf-8")):
                     return self._deny()
                 self.send_response(302)
                 self.send_header("Location", "/")

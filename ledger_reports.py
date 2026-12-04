@@ -254,6 +254,8 @@ def _clean_ed(data):
             "price": round(price, 6),
             "buy": round(buy, 6),
             "fee": round(fee, 6),
+            "expenses": round(_fnum(rec.get("expenses"), f"запис #{i + 1} expenses", 0, 1e6)
+                              if rec.get("expenses") is not None else 0.0, 6),
             "profit": profit,
             "orderId": str(rec.get("orderId") or "")[:120],
             "category": str(rec.get("category") or "")[:80],

@@ -29,11 +29,8 @@ function setLotPlatform(p){
   calcLotPrice();
 }
 
-function calcLotPrice(){
+function lotShowSummary(sell){
   const buy = parseFloat(g('lmBuyPrice').value)||0;
-  const markup = parseFloat(g('lmMarkup').value)||0;
-  const sell = buy*(1+markup/100);
-  g('lmSellPrice').value = sell.toFixed(2);
   if(buy>0){
     const fee = PLATFORM_FEES[_lotPlatform]||0;
     const afterFee = sell*(1-fee);
@@ -45,6 +42,22 @@ function calcLotPrice(){
   } else {
     g('lmSummary').style.display='none';
   }
+}
+function calcLotPrice(){
+  const buy = parseFloat(g('lmBuyPrice').value)||0;
+  const markup = parseFloat(g('lmMarkup').value)||0;
+  const sell = buy*(1+markup/100);
+  g('lmSellPrice').value = sell.toFixed(2);
+  lotShowSummary(sell);
+}
+// Ручна правка ціни продажу: перераховуємо націнку й прибуток, а не перетираємо поле
+function calcLotFromSell(){
+  const sell = parseFloat(g('lmSellPrice').value)||0;
+  const buy = parseFloat(g('lmBuyPrice').value)||0;
+  if(buy>0 && sell>0){
+    g('lmMarkup').value = (Math.round((sell/buy-1)*1000)/10).toFixed(1);
+  }
+  lotShowSummary(sell);
 }
 
 function copyLotLink(){
@@ -238,6 +251,7 @@ g('lotModal').addEventListener('click', e=>{ if(e.target===g('lotModal')) closeL
       const srv = d.purchases;
       if(JSON.stringify(srv) !== JSON.stringify(purchases)){
         purchases = srv;
+        _plRev = d.rev || _plRev;
         renderPurchases();
         renderRevenueChart();
         console.log('P&L авто-оновлено:', srv.length, 'записів');
@@ -255,6 +269,7 @@ g('lotModal').addEventListener('click', e=>{ if(e.target===g('lotModal')) closeL
       const srv = d.sales;
       if(JSON.stringify(srv) !== JSON.stringify(edSales)){
         edSales = srv;
+        _edRev = d.rev || _edRev;
         try{ localStorage.setItem('eldorado_sales', JSON.stringify(edSales)); }catch(e){}
         renderEldorado();
         console.log('ELDORADO авто-оновлено:', srv.length, 'записів');

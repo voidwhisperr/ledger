@@ -51,10 +51,20 @@ try:
     TOKEN = TOKEN or _cfg.get("token", "")
 except Exception:
     pass
-if SERVER and not (
-        SERVER.startswith("https://")
-        or SERVER.startswith("http://127.0.0.1")
-        or SERVER.startswith("http://localhost")):
+def _server_url_ok(s):
+    try:
+        u = urllib.parse.urlsplit(str(s or "").strip())
+    except Exception:
+        return False
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    if u.scheme == "https":
+        return True
+    # http дозволений лише справжньому loopback, не "localhost.evil.com"
+    return u.hostname in ("127.0.0.1", "localhost", "::1")
+
+
+if SERVER and not _server_url_ok(SERVER):
     print("⚠ GT_SERVER має бути https:// (http лише для localhost) — агент зупинено")
     SERVER = ""
 if not SERVER or not TOKEN:
@@ -356,10 +366,21 @@ def _run_all_inner():
     """Тіло збору (щоб прапорець _collecting знімався завжди)."""
     from playwright.sync_api import sync_playwright
     ok, total = 0, 0
+    # Набір ігор/запитів приходить із сервера (кнопка «Зібрати зараз» з вибором
+    # у трекері); QUERIES — лише фолбек, якщо сервер недоступний.
+    try:
+        _st = status()
+        scan = [(str(x.get("game") or ""), str(x.get("query") or ""))
+                for x in (_st.get("scan") or []) if x.get("query")]
+    except Exception as _e:
+        print("  ⚠ scan з сервера: %s" % str(_e)[:80], flush=True)
+        scan = []
+    if not scan:
+        scan = list(QUERIES)
     if not ensure_browser():
-        send_progress(0, len(QUERIES), 0, "браузер не запустився", finished=True)
+        send_progress(0, len(scan), 0, "браузер не запустився", finished=True)
         return 0, 0
-    send_progress(0, len(QUERIES), 0, "підключення до браузера")
+    send_progress(0, len(scan), 0, "підключення до браузера")
     print("· браузер є, стартую playwright...", flush=True)
     with sync_playwright() as pw:
         print("· playwright стартував", flush=True)
@@ -369,7 +390,7 @@ def _run_all_inner():
             print("· CDP підключено", flush=True)
         except Exception as e:
             print("✗ Немає вікна браузера (порт 9222): %s" % str(e)[:100], flush=True)
-            send_progress(0, len(QUERIES), 0, "браузер не відповідає (порт 9222)", finished=True)
+            send_progress(0, len(scan), 0, "браузер не відповідає (порт 9222)", finished=True)
             return 0, 0
         try:
             ctx = b.contexts[0]
@@ -379,12 +400,12 @@ def _run_all_inner():
             print("· вкладку відкрито", flush=True)
         except Exception as e:
             print("✗ Проблема зі сторінкою: %s" % str(e)[:100], flush=True)
-            send_progress(0, len(QUERIES), 0, "проблема зі сторінкою браузера", finished=True)
+            send_progress(0, len(scan), 0, "проблема зі сторінкою браузера", finished=True)
             return 0, 0
-        send_progress(0, len(QUERIES), 0, "старт")
-        for i, (game, q) in enumerate(QUERIES, 1):
-            print("[%d/%d] %s — %s" % (i, len(QUERIES), game, q), flush=True)
-            send_progress(i - 1, len(QUERIES), total, game)
+        send_progress(0, len(scan), 0, "старт")
+        for i, (game, q) in enumerate(scan, 1):
+            print("[%d/%d] %s — %s" % (i, len(scan), game, q), flush=True)
+            send_progress(i - 1, len(scan), total, game)
             try:
                 p.goto("https://s.taobao.com/search?q=" + urllib.parse.quote(q),
                        wait_until="domcontentloaded", timeout=60000)
@@ -398,16 +419,15 @@ def _run_all_inner():
                     continue
                 res = post(items, game, q)
                 total = int(res.get("total") or total or 0)
-                send_progress(i, len(QUERIES), total, game)
+                send_progress(i, len(scan), total, game)
                 print("  ✓ %d лотів → нових %s, оновлено %s (всього %s)" % (
                     len(items), res.get("added"), res.get("updated"), res.get("total")), flush=True)
                 ok += 1
-                total += len(items)
             except Exception as e:
                 print("  ✗", str(e)[:120], flush=True)
             time.sleep(SLEEP_BETWEEN)
     print("\nГотово: запитів %d, лотів %d" % (ok, total), flush=True)
-    send_progress(len(QUERIES), len(QUERIES), total, "готово", finished=True)
+    send_progress(len(scan), len(scan), total, "готово", finished=True)
     try:
         p.close()          # прибираємо свою вкладку
     except Exception:
@@ -586,6 +606,24 @@ def push_cookie(what):
         print("  ⚠ cookie з браузера:", str(e)[:120], flush=True)
 
 
+_cookie_pushing = {"on": False}
+
+
+def _push_cookie_bg(what):
+    """Один потік на запит cookie: без цього кожні 20 с спавнився новий."""
+    if _cookie_pushing["on"]:
+        return
+    _cookie_pushing["on"] = True
+
+    def _run():
+        try:
+            push_cookie(what)
+        finally:
+            _cookie_pushing["on"] = False
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 def agent():
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=enrich_loop, daemon=True).start()
@@ -601,7 +639,7 @@ def agent():
             _cr = st.get("cookie_request") or {}
             if _cr.get("what"):
                 print("▶ Копіюю cookie з браузера…", flush=True)
-                threading.Thread(target=push_cookie, args=(_cr["what"],), daemon=True).start()
+                _push_cookie_bg(_cr["what"])
             req = int(st.get("request") or 0)
             due = bool(INTERVAL_H) and (time.time() - last_run) >= INTERVAL_H * 3600
             if req > 0 or due:

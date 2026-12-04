@@ -18,11 +18,12 @@ async function renderOverview(){
     const prev = localDate(prevD).slice(0,7);
     const edRows = (ed.sales||[]).map(x=>({date:x.date, title:x.title, src:'eldorado',
       srcName:'Eldorado', sell:Number(x.price||0), buy:Number(x.buy||0),
+      expenses:Number(x.expenses||0),
       afterFee:Number(x.profit||0), _ed:true}));
     const all = (pl.purchases||[]).concat(edRows);
     try{ const qs=g('quickStart'); if(qs) qs.style.display = (all.length ? 'none' : 'block'); }catch(e){}
     const sum = (m)=> all.filter(r=>_mon(r.date)===m)
-                        .reduce((a,r)=>a+Number(r.afterFee||0),0);
+                        .reduce((a,r)=>a+Number(r.afterFee||0)-Number(r.expenses||0),0);
     const profit = sum(cur), profitPrev = sum(prev);
     const delta = profitPrev ? ((profit-profitPrev)/Math.abs(profitPrev)*100) : 0;
     if(g('ovProfit')) g('ovProfit').textContent = (profit>=0?'+':'-')+locMoney(Math.abs(profit));
@@ -45,7 +46,7 @@ async function renderOverview(){
     const feed = all.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,6);
     if(g('ovFeed')){
       g('ovFeed').innerHTML = feed.length ? feed.map(r=>{
-        const p = Number(r.afterFee||0);
+        const p = Number(r.afterFee||0)-Number(r.expenses||0);
         return '<div class="bub" style="padding:11px 13px">'
           + '<div style="display:flex;justify-content:space-between;gap:10px">'
           + '<div style="font-weight:600;font-size:.86rem">'+esc(String(r.title||'—')).slice(0,80)+'</div>'
@@ -71,9 +72,9 @@ async function renderChAll(){
     const rows = [];
     const clean = (t)=>String(t||'').replace(/^[\u{1F000}-\u{1FAFF}\u2600-\u27BF]+\s*/u,'');
     (pl.purchases||[]).forEach(r=>rows.push({d:r.date, ch:clean(r.srcName||r.src||'—'),
-      game:String(r.title||'—'), sell:Number(r.sell||0), pf:Number(r.afterFee||0)}));
+      game:String(r.title||'—'), sell:Number(r.sell||0), pf:Number(r.afterFee||0)-Number(r.expenses||0)}));
     (ed.sales||[]).forEach(r=>rows.push({d:r.date, ch:'Eldorado',
-      game:String(r.title||'—'), sell:Number(r.price||0), pf:Number(r.profit||0)}));
+      game:String(r.title||'—'), sell:Number(r.price||0), pf:Number(r.profit||0)-Number(r.expenses||0)}));
     rows.sort((a,b)=>String(b.d||'').localeCompare(String(a.d||'')));
     const top = rows.slice(0, 15);
     const month = localDate(new Date()).slice(0,7);

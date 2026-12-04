@@ -5,6 +5,7 @@ import sys
 import os, sys, json, time, threading, urllib.request, urllib.parse, shutil, datetime
 import http.server, webbrowser, pathlib, base64, hmac, subprocess, socket
 import gzip, hashlib, io, zipfile, tarfile, html as _html_mod, re, random, statistics, csv, struct, shlex, math, ipaddress
+import http.client
 import secrets
 
 
@@ -94,6 +95,63 @@ def _lan_ips():
         pass
     return sorted(ips)
 
+
+
+def _resolve_public_ips(host, port):
+    """Резолвить host ОДИН раз і перевіряє, що ВСІ адреси публічні.
+
+    Повертає список IP; будь-яка приватна/loopback/metadata адреса = відмова.
+    Далі з'єднання йде саме на цей IP, тому DNS-rebinding між перевіркою
+    та запитом вже неможливий.
+    """
+    try:
+        infos = socket.getaddrinfo(str(host), int(port), proto=socket.IPPROTO_TCP)
+    except Exception as e:
+        raise OSError("DNS lookup failed: %s" % e)
+    if not infos:
+        raise OSError("DNS: no addresses")
+    ips = []
+    for info in infos:
+        ip = str(info[4][0])
+        if _G()._ip_is_blocked(ip):
+            raise OSError("blocked address: %s" % ip)
+        if ip not in ips:
+            ips.append(ip)
+    return ips
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        ip = _resolve_public_ips(self.host, self.port)[0]
+        self.sock = socket.create_connection((ip, self.port), self.timeout)
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self):
+        ip = _resolve_public_ips(self.host, self.port)[0]
+        sock = socket.create_connection((ip, self.port), self.timeout)
+        if self._tunnel_host:
+            self.sock = sock
+            self._tunnel()
+            sock = self.sock
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+
+def _pinned_handlers():
+    """Handlers для build_opener: з'єднання тільки з перевіреними IP."""
+    return [_PinnedHTTPHandler(), _PinnedHTTPSHandler()]
 
 def _url_public_ok(url):
     """Чи безпечно робити HTTP-запит на цей URL (анти-SSRF).

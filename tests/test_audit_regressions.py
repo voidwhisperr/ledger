@@ -99,3 +99,54 @@ def test_high03_manager_cannot_wipe_inventory(app_env):
     data = [{"id": "i1", "title": "A", "cost": 1}] * 5
     assert G._inv_clean(data) and len(G._inv_clean(data)) == 5
 
+
+def test_backup_manifest_is_mandatory(app_env):
+    """HIGH-02: бекап без manifest.json не приймається (немає перевірки SHA-256)."""
+    G, _ = app_env
+    import io, zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(".gt_pl.json", "[]")
+    with pytest.raises(ValueError):
+        G._read_backup_members(buf.getvalue())
+    v = G._verify_backup_zip(buf.getvalue())
+    assert v.get("ok") is False
+
+
+def test_backup_rejects_unlisted_or_tampered_file(app_env):
+    """HIGH-02: файл поза manifest або з невірним sha256 — відмова."""
+    G, _ = app_env
+    import io, json, hashlib, zipfile
+    good = b"[]"
+    manifest = {"files": {".gt_pl.json": {"sha256": hashlib.sha256(good).hexdigest()}}}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(".gt_pl.json", good)
+        z.writestr(".gt_secrets.json", "{}")      # не в маніфесті
+        z.writestr("manifest.json", json.dumps(manifest))
+    with pytest.raises(ValueError):
+        G._read_backup_members(buf.getvalue())
+    buf2 = io.BytesIO()
+    with zipfile.ZipFile(buf2, "w") as z:
+        z.writestr(".gt_pl.json", b"[1]")          # sha256 не той
+        z.writestr("manifest.json", json.dumps(manifest))
+    with pytest.raises(ValueError):
+        G._read_backup_members(buf2.getvalue())
+
+
+def test_account_hint_never_returns_credentials(app_env):
+    """LOW-02: навіть без Vault список складу не віддає логін."""
+    G, _ = app_env
+    rec = G._inv_public({"id": "i1", "title": "A", "cost": 1,
+                         "account": "login: user\npass: secret"})
+    assert rec["has_account"] is True
+    assert rec["account_hint"] == "••••••••"
+    assert "user" not in rec["account_hint"]
+
+
+def test_url_public_ok_blocks_loopback(app_env):
+    """HIGH-04: локальні/loopback URL заборонені для SSRF-запитів."""
+    G, _ = app_env
+    assert G._url_public_ok("http://127.0.0.1:9/x") is False
+    assert G._url_public_ok("http://localhost:9/x") is False
+    assert G._url_public_ok("file:///etc/passwd") is False

@@ -537,13 +537,10 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             _lang = (qs.get("lang") or [""])[0] or str((_G()._read_json(_G().SETTINGS_FILE, {}) or {}).get("lang") or "uk")
             self._send(200, "text/html; charset=utf-8", _G()._pricing_page(_lang).encode("utf-8"))
         elif p == "/hosting":
-            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-            _tok = (qs.get("token") or [""])[0]
-            if _tok:
-                if not _G()._admin_token_ok(_tok):
-                    self._send(403, "text/plain", b"403 forbidden")
-                    return
-                self._send_admin_cookie("/hosting")
+            # токен у URL заборонений: він осідає в логах проксі та історії браузера
+            if "token=" in self.path:
+                self._send(400, "text/plain",
+                           b"400 send the admin token via POST /hosting, not in the URL")
                 return
             _csrf = self._admin_cookie_raw()
             if not _csrf:
@@ -553,13 +550,9 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             self._send(200, "text/html; charset=utf-8",
                        _G()._hosting_page(_csrf).encode("utf-8"))
         elif p == "/admin":
-            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-            _tok = (qs.get("token") or [""])[0]
-            if _tok:
-                if not _G()._admin_token_ok(_tok):
-                    self._send(403, "text/plain", b"403 forbidden")
-                    return
-                self._send_admin_cookie("/admin")
+            if "token=" in self.path:
+                self._send(400, "text/plain",
+                           b"400 send the admin token via POST /admin, not in the URL")
                 return
             _csrf = self._admin_cookie_raw()
             if not _csrf:

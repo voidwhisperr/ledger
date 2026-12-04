@@ -12,6 +12,7 @@ Object.assign(ACTS, {
   backupNow,
   backupRestoreTest,
   backupVerify,
+  calcLotFromSell,
   calcLotPrice,
   calcMarkets,
   cancelEdit,

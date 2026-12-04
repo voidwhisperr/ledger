@@ -34,6 +34,16 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
         raise ValueError("internal id generation failed")
     if not port:
         port = 8800 + (int(cid[:4], 16) % 1000)
+    # колізія портів: два інстанси на одному порту = другий не стартує
+    _used = {int(c.get("port") or 0) for c in _clients_load() if isinstance(c, dict)}
+    while port in _used:
+        port += 1
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as _s:
+            _s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            _s.bind(("127.0.0.1", int(port)))
+    except OSError as e:
+        raise ValueError("port %s is already in use: %s" % (port, e))
     root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
     app = os.path.join(root, cid, "app")
     data = os.path.join(root, cid, "data")
@@ -182,6 +192,34 @@ def _deprovision_instance(cid, purge=False):
     if purge:
         root = os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients"
         shutil.rmtree(os.path.join(root, cid), ignore_errors=True)
+        # пароль інстансу лежить в env-файлі: purge мусить прибрати і його
+        _env_dir = os.environ.get("GT_CLIENTS_ENV") or "/etc/ledger-clients"
+        try:
+            os.remove(os.path.join(_env_dir, cid + ".env"))
+        except OSError:
+            pass
+
+
+def _chown_client_tree(cid):
+    """Права після restore: файли мусять належати сервісному користувачу."""
+    try:
+        import pwd as _pwd
+        user = os.environ.get("GT_CLIENT_USER") or ""
+        if not user:
+            try:
+                _pwd.getpwnam("ledger")
+                user = "ledger"
+            except Exception:
+                return
+        pw = _pwd.getpwnam(user)
+        root = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", cid)
+        for base in (os.path.join(root, "app"), os.path.join(root, "data")):
+            for r, _dirs, files in os.walk(base):
+                os.chown(r, pw.pw_uid, pw.pw_gid)
+                for fn in files:
+                    os.chown(os.path.join(r, fn), pw.pw_uid, pw.pw_gid)
+    except Exception:
+        pass
 
 
 def _restore_client(cid):
@@ -203,6 +241,7 @@ def _restore_client(cid):
     os.makedirs(data, exist_ok=True)
     path = os.path.join(_backup_root(), cid, backups[0]["name"])
     rc, out, err = _run(["tar", "xzf", path, "-C", data], timeout=300)
+    _chown_client_tree(cid)
     if rec.get("service"):
         _run(["systemctl", "start", "gametracker-%s" % cid])
     if rc != 0:
@@ -240,7 +279,8 @@ def _monitor_clients(alert=True):
         if not c.get("service"):
             continue
         prev = c.get("last_ok")
-        url = c.get("url") or ("http://127.0.0.1:%s" % c.get("port"))
+        # здоров'я перевіряємо ЛИШЕ локально: зовнішній URL міг бути за Caddy/Cloudflare
+        url = ("http://127.0.0.1:%s" % c.get("port")) if c.get("port") else (c.get("url") or "")
         ok, ver = _client_health(url)
         c["last_ok"] = ok
         c["last_check"] = int(time.time())
@@ -301,12 +341,35 @@ def _client_backups(cid):
 
 
 def _clients_load():
+    """Клієнти без plaintext-паролів.
+
+    Старі версії писали пароль у .gt_clients.json; при першому читанні
+    переписуємо файл без нього (пароль лишається в env інстансу на сервері).
+    """
     d = _read_json(CLIENTS_FILE, []) or []
-    return d if isinstance(d, list) else []
+    if not isinstance(d, list):
+        return []
+    out, had_pw = [], False
+    for rec in d:
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("password"):
+            had_pw = True
+        out.append({k: v for k, v in rec.items() if k != "password"})
+    if had_pw:
+        try:
+            _atomic_dump(CLIENTS_FILE, out[-500:])
+        except Exception:
+            pass
+    return out
 
 
 def _clients_save(d):
-    _atomic_dump(CLIENTS_FILE, d[-500:])
+    clean = []
+    for rec in (d or [])[-500:]:
+        if isinstance(rec, dict):
+            clean.append({k: v for k, v in rec.items() if k != "password"})
+    _atomic_dump(CLIENTS_FILE, clean)
 
 
 def _backup_root():
