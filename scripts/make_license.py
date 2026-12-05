@@ -19,6 +19,15 @@ def sign(code_bytes_to_sign, private_path):
     return Ed25519PrivateKey.from_private_bytes(raw).sign(code_bytes_to_sign)
 
 
+def _check_key_mode(path):
+    try:
+        st = os.stat(path)
+        if os.name == "posix" and (st.st_mode & 0o077):
+            raise SystemExit("private key must be 0600: " + path)
+    except FileNotFoundError:
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--plan', default='plus', choices=['plus', 'team', 'trial'])
@@ -30,6 +39,7 @@ def main():
     priv = os.environ.get('LEDGER_LICENSE_PRIVATE_FILE') or os.path.expanduser('~/.ledger-license/private.b64')
     if not os.path.exists(priv):
         raise SystemExit('private key not found: ' + priv)
+    _check_key_mode(priv)
     feats = [x.strip() for x in a.features.split(',') if x.strip()]
     codes = []
     prefix = 'TRIAL' if a.plan == 'trial' else 'LDG'

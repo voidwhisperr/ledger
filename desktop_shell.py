@@ -108,7 +108,8 @@ def latest_release():
 
 def open_release():
     tag, url = latest_release()
-    if url:
+    # API відповідь — зовнішні дані: не відкриваємо довільний URI через ShellExecute
+    if url and str(url).startswith("https://github.com/voidwhisperr/ledger/"):
         webbrowser.open(url)
     return tag, url
 

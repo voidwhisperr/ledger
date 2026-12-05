@@ -19,6 +19,10 @@ FEATURES = {
 FEATURE_NAMES = {v: k for k, v in FEATURES.items()}
 
 
+_ALLOWED_PREFIXES = ('LDG', 'TRIAL')
+_B64_ALPHABET = frozenset('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_')
+
+
 def _b64e(data):
     return base64.urlsafe_b64encode(data).decode('ascii').rstrip('=')
 
@@ -26,6 +30,22 @@ def _b64e(data):
 def _b64d(text):
     pad = '=' * (-len(text) % 4)
     return base64.urlsafe_b64decode(text + pad)
+
+
+def _b64d_strict(text):
+    """Канонічний base64url: без сторонніх символів/падінгу/зайвих бітів.
+
+    Раніше base64.urlsafe_b64decode тихо ігнорував зайві символи, тож
+    "<payload>!" декодувався в ті самі байти — і _key_id() для нього був
+    інший, що обходило прив'язку до пристрою та відкликання.
+    """
+    t = str(text or '')
+    if not t or any(c not in _B64_ALPHABET for c in t):
+        raise ValueError('bad base64')
+    raw = base64.urlsafe_b64decode(t + '=' * (-len(t) % 4))
+    if _b64e(raw) != t:
+        raise ValueError('non-canonical base64')
+    return raw
 
 
 def pack_payload(plan, days, features, nonce=None):
@@ -98,7 +118,9 @@ def split_code(code):
     parts = str(code or '').strip().split('.')
     if len(parts) != 3:
         raise ValueError('bad license format')
-    return parts[0], _b64d(parts[1]), _b64d(parts[2])
+    if parts[0] not in _ALLOWED_PREFIXES:
+        raise ValueError('bad license prefix')
+    return parts[0], _b64d_strict(parts[1]), _b64d_strict(parts[2])
 
 
 def verify(code, instance_id=None):

@@ -79,11 +79,17 @@ function csrfToken(){
   const m = document.cookie.match(/(?:^|;\s*)gt_csrf=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : '';
 }
+function _sameOrigin(u){
+  try{
+    const base = (window.location && window.location.origin) || location.origin;
+    return new URL(String(u), base).origin === base;
+  }catch(e){ return false; }
+}
 const _nativeFetch = window.fetch.bind(window);
 window.fetch = function(url, opts){
   opts = opts || {};
   const method = (opts.method || 'GET').toUpperCase();
-  if(method !== 'GET' && method !== 'HEAD'){
+  if(method !== 'GET' && method !== 'HEAD' && _sameOrigin(url)){
     const t = csrfToken();
     if(t){
       const h = new Headers(opts.headers || {});

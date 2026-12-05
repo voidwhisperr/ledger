@@ -269,7 +269,7 @@ def _notify_news(new_items):
         lines.append("• <b>%s</b> — %s\n  %s"
                      % (_html_mod.escape(it["title"][:70]),
                         _html_mod.escape(it["source"]),
-                        it["url"]))
+                        _html_mod.escape(str(it.get("url") or ""), quote=True)))
     _G()._tg_send("\n".join(lines))
     return min(len(new_items), 10)
 
@@ -296,7 +296,8 @@ def _notify_new_products():
     for it in items[:10]:
         lines.append("• <b>%s</b> — $%.2f · %s\n  %s"
                      % (_html_mod.escape(it["title"][:60]), float(it.get("price") or 0),
-                        _html_mod.escape(it["source"]), it["url"]))
+                        _html_mod.escape(it["source"]),
+                        _html_mod.escape(str(it.get("url") or ""), quote=True)))
     _G()._tg_send("\n".join(lines))
     return min(len(items), 10)
 

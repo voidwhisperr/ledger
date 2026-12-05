@@ -24,7 +24,7 @@ async function openCompare(id){
         const diff=Number(m.diff||0);
         const cls=diff<0?'pr-cheaper':diff>0?'pr-expensive':'pr-same';
         html+=`<tr><td style="white-space:nowrap">${esc(m.sourceEmoji||'')} ${esc(m.sourceName||'')}</td>
-          <td style="max-width:260px"><a href="${esc(safeLinkUrl(m.url))}" target="_blank" style="color:var(--tx);text-decoration:none">${esc((m.title||'').substring(0,80))}</a><span style="color:var(--mu);font-size:9px"> · ${m.match}%</span></td>
+          <td style="max-width:260px"><a href="${esc(safeLinkUrl(m.url))}" target="_blank" rel="noopener noreferrer" style="color:var(--tx);text-decoration:none">${esc((m.title||'').substring(0,80))}</a><span style="color:var(--mu);font-size:9px"> · ${m.match}%</span></td>
           <td style="text-align:right;font-family:var(--font)">$${(m.price||0).toFixed(2)}</td>
           <td style="text-align:right" class="cmp-pr ${cls}">${diff>0?'+':''}${diff.toFixed(2)}$</td></tr>`;
       });

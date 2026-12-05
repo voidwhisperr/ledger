@@ -1,5 +1,55 @@
 # Changelog
 
+## v1.66.79 — ре-аудит Раунд 3: закрито 39/39 знахідок (2 часткові), регресії виправлено
+- **CRIT-01 бекапи:** порожній `{"files": {}}` більше не вимикає SHA-256; `_clean_settings_import`
+  не імпортує `cloud_dir`/cert/key; restore мержить settings під локом, оновлює html/кеші.
+- **CRIT-02 ліцензії:** строгий allowlist префіксів (`LDG`/`TRIAL`) і канонічний base64url;
+  `_key_id()` хешує payload, а не сирий рядок (плюс міграція legacy-id) — підміна префікса
+  чи зайвих символів більше не створює новий ключ і не обходить revoke/1-пристрій.
+- **CRIT-03 Gmail:** `IMAP4_SSL` з `ssl.create_default_context()` у всіх 3 місцях —
+  сертифікат і hostname перевіряються (раніше imaplib використовував CERT_NONE).
+- **CRIT-04 RBAC:** менеджер не може додавати/видаляти/міняти account у складі,
+  занулювати поля чи масово видаляти угоди; ковзний годинний бюджет мутацій
+  (`_rbac_budget`) + `_deal_damage`; viewer не тригерить `refresh=1`.
+- **CRIT-05 Host:** provisioning-юніт отримує `GT_ALLOWED_HOSTS=<domain>` і `GT_TRUST_PROXY=1` —
+  клієнти за Caddy більше не отримують 403 forbidden host.
+- **CRIT-06 місячний звіт:** purchases знову рахуються по вибраному місяцю (один read файлу).
+- **HIGH-01:** `_safe_untar` (без symlink/hardlink/..), `chown(..., follow_symlinks=False)`,
+  `.env` через `os.open(0o600)`, `_PROV_LOCK`, відкат systemd/.env при збої Caddy.
+- **HIGH-02:** `const res` більше не затінює `let res` (stale-гілка жива), `_plRev`
+  ініціалізується при старті, mailAct оновлює `_plRev/_edRev`.
+- **HIGH-03:** усунено AB-BA deadlock `_WRITE_LOCK`↔`_inv_lock` (міграція Vault поза локом);
+  `_totp_verify` і `_recovery_consume` під локом (TOCTOU replay).
+- **HIGH-04:** `GT_ORIGIN_SECRET` обов'язковий для Cloudflare (fail closed); `REQUIRE_ACCESS`
+  діє при `AUTH=off`; rate-limit на адмін-вході й `/api/license/admin/*`; безпечне
+  порівняння токена (без 500 на не-ASCII).
+- **HIGH-05 SSRF:** `_smart_get` не відправляє небезпечний URL у ScraperAPI, read(10 МБ),
+  `ProxyHandler({})` (env-проксі не обходять pinning), конект пробує всі перевірені IP.
+- **HIGH-06 Taobao:** строга перевірка `https://item.taobao.com/item.htm?id=<digits>` і в
+  колекторі перед `page.goto` — file://, 127.0.0.1 і javascript: відхиляються.
+- **HIGH-07 токен агента:** `X-GT-TOKEN` може зберігати лише funpay/zeusx cookie; clear,
+  scraper keys та eldorado-ключі заборонені.
+- **HIGH-08:** viewer не мутує стан через `GET ?refresh=1`.
+- **HIGH-09:** mailAct передає `inventoryId`, бекенд робить `_inv_load()` і позначає склад.
+- **HIGH-10:** expenses враховано в Excel/огляді/каналах/ELDORADO/аналітиці/бот-статистиці/дайджесті.
+- **HIGH-11 Stars:** fail-closed для chat_id, дубль `charge_id` під локом із строгим читанням,
+  `days==30` у pre-checkout і fulfillment.
+- **HIGH-12 recovery:** ліміт перевіряється ДО коду, весь confirm під `_RECOVERY_LOCK`;
+  `recovery_tries` не скидається при паркуванні чинного коду.
+- **HIGH-13 client:** `urlsplit().hostname` замість substring; віджет скидає прапорець.
+- **HIGH-14 deploy:** компіляція завантажених копій ДО заміни, атомарний своп каталогів,
+  tree-SHA-256 для тек, `LEDGER_VPS_HOST` замість хардкоду IP.
+- **MED/LOW:** logout під CSRF; escape в admin/hosting; cloud_dir UNC/Windows/Linux-заборонені
+  теки; `_file_rev` у наносекундах; `.enc` через tmp+0600; TLS `TLSv1_2`+;
+  `server.key` 0600; пароль бекапу через DPAPI під локом; без redirect у `_client_health`;
+  telegram/mailparse екранування+домен+валюта; proxy read-limit/Host/Max-Age=0/header strip;
+  `/join` через POST-підтвердження (GET не палить інвайт); `safeColor` і `rel=noopener`;
+  Discord health у to_thread; канал-пости ігноруються; sign timestamp https; Docker non-root.
+- **Регресії:** 15 тестів у `tests/test_audit_regressions.py` (манифест/префікс/base64/ROI/RBAC/
+  сніпшоти/NaN/TOTP), admin 79/79, local 132/132, CSP/actions/login — зелені.
+- **Лишилось (не безпекове):** частина RMW поза локом (MED-03), пароль PFX у argv signtool,
+  автентифікація CDP-порту 9222, дублікати ключів legacy `i18n.js`.
+
 ## v1.66.78 — повне закриття аудиту: бекапи, Cloudflare, адмін-вхід, паролі клієнтів, SSRF, Taobao, Stars
 - **Бекапи (HIGH-02):** `_read_backup_members()` читає zip потоково з реальним
   лічильником байтів (заголовок `ZipInfo.file_size` більше не можна підробити),

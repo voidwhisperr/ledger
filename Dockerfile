@@ -15,8 +15,10 @@ ENV GT_BIND=0.0.0.0 \
     GT_DATA_DIR=/app/data \
     PYTHONUNBUFFERED=1
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data && useradd --system --uid 10001 --home /app ledger \
+    && chown -R ledger:ledger /app
 VOLUME ["/app/data"]
 EXPOSE 8766
 
+USER ledger
 CMD ["python3", "/app/game_tracker.py"]

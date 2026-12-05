@@ -680,7 +680,8 @@ def _month_report(month=""):
           if str(r.get("date") or "").startswith(month)]
     ed = [r for r in (_read_json(ED_FILE, []) or [])
           if str(r.get("date") or "").startswith(month)]
-    inv = [r for r in (_read_json(INVENTORY_FILE, []) or [])
+    inv_rows = _read_json(INVENTORY_FILE, []) or []   # один read на весь звіт
+    inv = [r for r in inv_rows
            if str(r.get("date") or "").startswith(month)]
 
     def num(x):
@@ -703,8 +704,7 @@ def _month_report(month=""):
     ed_buy = round(sum(num(r.get("buy")) for r in ed), 2)
     ed_profit = round(sum(num(r.get("profit")) for r in ed), 2)
 
-    inv_rows = _read_json(INVENTORY_FILE, []) or []   # один read замість трьох
-    purchases = round(sum(num(r.get("cost")) for r in inv_rows), 2)
+    purchases = round(sum(num(r.get("cost")) for r in inv), 2)
     sold_inv = [r for r in inv_rows if r.get("status") == "sold"]
     inv_value = round(sum(num(r.get("cost")) for r in inv_rows
                           if r.get("status") == "in_stock"), 2)

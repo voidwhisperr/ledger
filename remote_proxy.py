@@ -206,7 +206,7 @@ def normalize_server_url(raw):
         raise ConfigError("server URL has an invalid port") from None
     if p.query or p.fragment:
         raise ConfigError("server URL must not contain a query or fragment")
-    loopback = host in _LOOPBACK_HOSTS or host.endswith(".localhost")
+    loopback = host in _LOOPBACK_HOSTS   # *.localhost може резолвитись куди завгодно
     if scheme != "https" and not loopback:
         raise ConfigError("plain http is only allowed for loopback servers; use https:// for %s" % host)
     netloc = p.netloc.lower()
@@ -357,6 +357,7 @@ def start_proxy(remote, user="", password="", title="Ledger"):
             return out
 
         def _rewrite_set_cookie(self, value):
+            self._deleting_cookie = False
             """Re-scope an upstream cookie for the plain-HTTP loopback origin.
 
             Returns None when the cookie must be dropped (the proxy reserves
@@ -388,13 +389,15 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                     out.append(attr)
                     continue
                 if name.lower() == DEVICE_COOKIE and lk in ("max-age", "expires"):
-                    continue          # replaced by the capped lifetime below
+                    if lk == "max-age" and str(val).strip() == "0":
+                        self._deleting_cookie = True
+                    continue
                 out.append(attr)
             if same_site_none:
                 # SameSite=None requires Secure, which cannot survive on the
                 # plain-http loopback origin, so downgrade to Lax.
                 out.append("SameSite=Lax")
-            if name.lower() == DEVICE_COOKIE:
+            if name.lower() == DEVICE_COOKIE and not getattr(self, "_deleting_cookie", False):
                 out.append("Max-Age=%d" % DEVICE_COOKIE_MAX_AGE)
             return "; ".join(out)
 
@@ -438,6 +441,8 @@ def start_proxy(remote, user="", password="", title="Ledger"):
         def _serve(self):
             path = self.path.split("?", 1)[0]
             if path == _PROXY_PATH:
+                if (self.headers.get("Host") or "").lower() not in local_hosts:
+                    return self._deny()
                 qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
                 _got_t = (qs.get("t") or [""])[0]
                 if not hmac.compare_digest(_got_t.encode("utf-8"), token.encode("utf-8")):
@@ -481,7 +486,8 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                 # a Cloudflare Access user or its own address.
                 if (lk.startswith("x-forwarded-") or lk == "forwarded"
                         or lk.startswith("cf-access-") or lk.startswith("cf-connecting-")
-                        or lk in ("x-real-ip", "x-gt-token")):
+                        or lk in ("x-real-ip", "x-gt-token", "x-admin-token",
+                                  "x-origin-secret")):
                     continue
                 if lk == "cookie":
                     v = _without_reserved_cookies(v)
@@ -530,7 +536,11 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                 if self.command != "HEAD":
                     self.wfile.write(data)
             except urllib.error.HTTPError as e:
-                data = e.read() or b""
+                data = e.read(MAX_BODY + 1) or b""
+                if len(data) > MAX_BODY:
+                    self.close_connection = True
+                    self.send_error(502, "upstream error response too large")
+                    return
                 self.send_response(e.code)
                 self._copy(e.headers)
                 self.send_header("Content-Length", str(len(data)))
@@ -542,8 +552,9 @@ def start_proxy(remote, user="", password="", title="Ledger"):
                         "<body style='font:16px Manrope,system-ui;background:#0d1017;color:#e9ebf2;padding:40px'>"
                         "<h2>%s</h2><p style='color:#8b95a9'>%s</p>"
                         "<p style='color:#8b95a9'>Перевірте інтернет і адресу сервера.</p>"
-                        "<button onclick='location.reload()' style='padding:10px 18px;font-size:15px;border-radius:8px'>"
-                        "Повторити</button></body>") % (html.escape(title), html.escape(title + " недоступний"), html.escape(str(e)[:300]))
+                        "<p><a href=\"/\" style=\"display:inline-block;padding:10px 18px;"
+                        "font-size:15px;border-radius:8px;background:#1d2027;color:#e9ebf2;"
+                        "text-decoration:none\">Повторити</a></p></body>") % (html.escape(title), html.escape(title + " недоступний"), html.escape(str(e)[:300]))
                 data = page.encode("utf-8")
                 self.send_response(502)
                 self.send_header("Content-Type", "text/html; charset=utf-8")

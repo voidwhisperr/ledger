@@ -141,7 +141,7 @@ async def on_ready():
 @tree.command(name="status", description="Ledger server status")
 async def status_cmd(interaction: discord.Interaction):
     await interaction.response.defer(ephemeral=True)
-    h = health()
+    h = await asyncio.to_thread(health)   # не блокуємо event loop
     if h.get("ok"):
         await interaction.followup.send("✅ Ledger online · v%s · uptime %ss" % (h.get("version", "?"), h.get("uptime", "?")), ephemeral=True)
     else:

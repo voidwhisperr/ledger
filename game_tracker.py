@@ -208,7 +208,7 @@ BIND = (os.environ.get("GT_BIND") or "127.0.0.1").strip() or "127.0.0.1"
 AUTH_MODE = (os.environ.get("GT_AUTH") or "").strip().lower()  # "" = вирішуємо після налаштувань
 REQUIRE_ACCESS = (os.environ.get("GT_REQUIRE_ACCESS") or "").strip() == "1"
 # Єдине джерело версії: /api/health, /api/diag, /api/update/check, банер старту.
-APP_VERSION = "1.66.78"
+APP_VERSION = "1.66.79"
 _SESSION_SECRET = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
 _BASE_DIR   = pathlib.Path(os.environ.get("GT_DATA_DIR") or pathlib.Path(__file__).parent)
 try:
@@ -372,10 +372,15 @@ SNAP_TOTAL_MB = 60      # загальний ліміт папки знімкі�
 
 
 def _file_rev(path):
-    """Версія файлу для optimistic-lock: mtime + size."""
+    """Версія файлу для optimistic-lock: mtime + size (наносекунди).
+
+    int(st_mtime) мав 1-секундну гранулярність: дві правки тієї ж довжини
+    в межах секунди давали однаковий rev, і конфлікт не виявлявся.
+    """
     try:
         st = os.stat(path)
-        return "%d-%d" % (int(st.st_mtime), int(st.st_size))
+        ns = int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)))
+        return "%d-%d" % (ns, int(st.st_size))
     except OSError:
         return "0-0"
 
@@ -1049,7 +1054,7 @@ def _bot_stats():
             n += 1
             sell += float(r.get(sell_key) or 0)
             if profit_key:
-                prof += float(r.get(profit_key) or 0)
+                prof += float(r.get(profit_key) or 0) - float(r.get("expenses") or 0)
             else:
                 exp = float(r.get("expenses") or 0)
                 after = r.get("afterFee")
@@ -1402,6 +1407,7 @@ def _tg_bot_loop():
                             _want = 0
                         _ok = (str(_q.get("currency") or "") == "XTR"
                                and int(_q.get("total_amount") or 0) == _want
+                               and _p_parts[2] == "30"
                                and str((_q.get("from") or {}).get("id") or "") == allowed)
                     try:
                         _tg_api("answerPreCheckoutQuery", {
@@ -1513,6 +1519,60 @@ def _inv_public(x):
     # навіть без Vault не віддаємо логін у список: лише факт «є дані»
     out["account_hint"] = ("••••••••" if acc.strip() else "")
     return out
+
+
+
+
+_RBAC_LOCK = threading.RLock()
+_RBAC_FILE = str(_BASE_DIR / ".gt_rbac.json")
+_RBAC_WINDOW = 3600
+_RBAC_LIMIT = {"deals": 60, "inventory": 30}
+
+
+def _rbac_budget(kind, n=1):
+    """Ковзний годинний ліміт мутацій для не-owner ролей (п. R3-CRIT-04)."""
+    if n <= 0:
+        return True
+    now = time.time()
+    with _RBAC_LOCK:
+        data = _read_json(_RBAC_FILE, {}) or {}
+        ev = [float(x) for x in (data.get(kind) or []) if isinstance(x, (int, float))]
+        ev = [x for x in ev if now - x < _RBAC_WINDOW]
+        if len(ev) + n > _RBAC_LIMIT.get(kind, 30):
+            return False
+        ev.extend([now] * n)
+        data[kind] = ev[-1000:]
+        try:
+            _atomic_dump(_RBAC_FILE, data)
+        except Exception:
+            pass
+        return True
+
+
+def _deal_damage(old, new):
+    """(removed, wiped, changed) для non-owner P&L/ELDORADO save."""
+    def _n(v):
+        try:
+            return float(v or 0)
+        except Exception:
+            return 0.0
+    old_by = {str(r.get("id")): r for r in old if isinstance(r, dict)}
+    new_by = {str(r.get("id")): r for r in new if isinstance(r, dict)}
+    removed = wiped = changed = 0
+    for _id, o in old_by.items():
+        n = new_by.get(_id)
+        if n is None:
+            removed += 1
+            continue
+        o_sum = o.get("sell") if o.get("sell") is not None else o.get("price")
+        n_sum = n.get("sell") if n.get("sell") is not None else n.get("price")
+        if (str(o.get("title") or "") and not str(n.get("title") or "")) or            (_n(o_sum) > 0 and _n(n_sum) <= 0):
+            wiped += 1
+        if any(o.get(k) != n.get(k) for k in
+               ("title", "sell", "buy", "price", "fee", "expenses",
+                "afterFee", "profit", "orderId", "category")):
+            changed += 1
+    return removed, wiped, changed
 
 
 def inventory_data():
@@ -2155,6 +2215,10 @@ def _https_gen():
              "-subj", "/CN=localhost",
              "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
             check=True, capture_output=True, timeout=60)
+        try:
+            os.chmod(key, 0o600)      # приватний TLS-ключ не має бути 0644
+        except OSError:
+            pass
         return {"ok": True, "cert": cert, "key": key}
     except Exception as e:
         msg = str(e)
@@ -2182,19 +2246,32 @@ def _backup_password():
 
 
 def _ensure_backup_password():
-    """Backups are encrypted by default; create a local key if none exists."""
+    """Backups are encrypted by default; create a local key if none exists.
+
+    На Windows ключ зберігається через DPAPI (а не plaintext), запис — під
+    _WRITE_LOCK, щоб два старти не створили/затерли різні ключі.
+    """
     pw = _backup_password()
     if pw:
         return pw
     import secrets as _secrets
     pw = _secrets.token_urlsafe(24)
-    sec = _read_json(SECRETS_FILE, {}) or {}
-    sec["backup_password"] = pw
-    _atomic_dump(SECRETS_FILE, sec)
-    try:
-        os.chmod(SECRETS_FILE, 0o600)
-    except OSError:
-        pass
+    with _WRITE_LOCK:
+        sec = _read_json(SECRETS_FILE, {}) or {}
+        if sec.get("backup_password") or sec.get("backup_password_dpapi"):
+            return _backup_password() or pw
+        protected = _dpapi_protect(pw)
+        if protected:
+            sec["backup_password_dpapi"] = protected
+            sec.pop("backup_password", None)
+        else:
+            sec["backup_password"] = pw
+            sec.pop("backup_password_dpapi", None)
+        _atomic_dump(SECRETS_FILE, sec)
+        try:
+            os.chmod(SECRETS_FILE, 0o600)
+        except OSError:
+            pass
     print("  🔐 Backup encryption key created in .gt_secrets.json", flush=True)
     return pw
 
@@ -2234,8 +2311,14 @@ def do_backup():
                     _raw, _man = _build_backup_zip()
                     _enc = _encrypt_backup(_raw, _pw)
                     _ename = f"gt_enc_{date_str}.ledger.enc"
-                    with open(os.path.join(BACKUP_DIR, _ename), "wb") as _f:
+                    _epath = os.path.join(BACKUP_DIR, _ename)
+                    _etmp = _epath + ".tmp"
+                    _fd = os.open(_etmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    with os.fdopen(_fd, "wb") as _f:
                         _f.write(_enc)
+                        _f.flush()
+                        os.fsync(_f.fileno())
+                    os.replace(_etmp, _epath)
                     _v = _verify_backup_zip(_enc, _pw)
                     if not _v.get("ok"):
                         print(f"  ⚠ Backup verify: {_v.get('error')}", flush=True)
@@ -2322,7 +2405,8 @@ def _digest_send():
     profit = sum((float(r.get("afterFee") or 0) if r.get("afterFee") not in (None, "")
                   else float(r.get("sell") or 0) * (1 - _fee_pct_of(r)) - float(r.get("buy") or 0))
                  - float(r.get("expenses") or 0) for r in pl_t) \
-             + sum(float(r.get("profit") or 0) for r in ed_t)
+             + sum(float(r.get("profit") or 0) - float(r.get("expenses") or 0)
+                   for r in ed_t)
     lines = ["📊 <b>Дайджест за %s</b>" % today,
              "Продажів: <b>%d</b> · виторг <b>$%.2f</b> · прибуток <b>$%.2f</b>" % (sales, revenue, profit),
              "Taobao: %d лотів · постачальники: %d products" % (len(_taobao.get("items") or []), len(_supplier_cache)),
@@ -2694,6 +2778,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 _safe_opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),   # env-проксі обходили б pinned-конект
     _SafeRedirectHandler, *_pinned_handlers())
 
 
@@ -2962,7 +3047,12 @@ def _analytics():
             price = float(r.get("price") or 0); prof = float(r.get("profit") or 0)
         except Exception:
             price = prof = 0.0
-        add(_game_of(r.get("title")), str(r.get("date") or "")[:7] or "?", price, prof)
+        try:
+            exp = float(r.get("expenses") or 0)
+        except Exception:
+            exp = 0.0
+        add(_game_of(r.get("title")), str(r.get("date") or "")[:7] or "?", price,
+            round(prof - exp, 2))
     for d in (games, months):
         for v in d.values():
             v["sell"] = round(v["sell"], 2)
@@ -3146,9 +3236,11 @@ _SETTINGS_IMPORT_NUMS = {
 _SETTINGS_IMPORT_BOOLS = ("onboarded", "auto_add_orders", "currency_manual",
                           "backup_encrypt", "alerts_only_my_games",
                           "https_enabled", "vault_enabled")
-_SETTINGS_IMPORT_STRINGS = {"cloud_dir": 500, "currency": 3, "app_name": 32,
-                            "lang": 2, "zeusx_tier": 16, "https_cert": 1000,
-                            "https_key": 1000, "rate_source": 16,
+# cloud_dir/https_cert/https_key навмисно НЕ імпортуються: бекап не має
+# права задавати шляхи на диску (запис/ротація файлів у довільній теці).
+_SETTINGS_IMPORT_STRINGS = {"currency": 3, "app_name": 32,
+                            "lang": 2, "zeusx_tier": 16,
+                            "rate_source": 16,
                             "pay_usdt": 300, "pay_binance": 300,
                             "pay_payoneer": 300, "pay_tg": 300, "pay_note": 300}
 
@@ -3753,7 +3845,6 @@ class Handler(HttpMixin, PostRoutes, GetRoutes, http.server.BaseHTTPRequestHandl
         except Exception as e:
             _log_error("POST " + self.path, e)
             try:
-                _log_error("POST " + self.path, e)
                 self._json({"ok": False, "error": "internal error"}, code=500)
             except Exception:
                 pass
@@ -3948,7 +4039,34 @@ def _lic_registry_save(d):
 _LICENSE_LOCK = threading.RLock()
 
 
+def _key_ids(code):
+    """Усі ідентифікатори ключа: канонічний (за payload) + legacy (за рядком).
+
+    Канонічний id не залежить від префікса й форми base64, тому підміна
+    "LDG." на "X1." або додавання зайвих символів більше не створює новий
+    запис реєстру (обхід 1-пристрою та відкликання).
+    """
+    raw = str(code or "").strip()
+    ids = []
+    try:
+        if lic is not None:
+            _pref, payload, _sig = lic.split_code(raw)
+            ids.append(hashlib.sha256(b"ledger-license-payload-v1|" + payload).hexdigest()[:24])
+    except Exception:
+        pass
+    if raw:
+        ids.append(hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24])
+    out = []
+    for i in ids:
+        if i not in out:
+            out.append(i)
+    return out
+
+
 def _key_id(code):
+    _ids = _key_ids(code)
+    if _ids:
+        return _ids[0]
     return hashlib.sha256(str(code).strip().encode("utf-8")).hexdigest()[:24]
 
 
@@ -4176,7 +4294,7 @@ def _hosting_page(csrf):
                            _html_mod.escape(str(c.get("port") or "")),
                            _html_mod.escape(_client_disk(c.get("id"))),
                            len(_bs),
-                           (" · last: " + _bs[0]["name"]) if _bs else ""))
+                           (" · last: " + _html_mod.escape(str(_bs[0]["name"]))) if _bs else ""))
     form = ("<h3>Provision new instance</h3><form method='post' action='/hosting/provision'>"
             "<input type='hidden' name='csrf' value='%s'>"
             "<input name='name' placeholder='Client name' required style='padding:6px;margin:2px'>"
@@ -4242,7 +4360,8 @@ def _admin_page(csrf):
         prows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><code>%s</code></td></tr>"
                      % (time.strftime("%Y-%m-%d %H:%M", time.localtime(int(x.get("ts") or 0))),
                         _html_mod.escape(str(x.get("platform"))), _html_mod.escape(str(x.get("plan"))),
-                        "%s %s" % (x.get("amount"), x.get("currency")),
+                        "%s %s" % (_html_mod.escape(str(x.get("amount"))),
+                                   _html_mod.escape(str(x.get("currency")))),
                         _html_mod.escape(str(x.get("key") or "")[:32] + "…")))
     return ("<!doctype html><meta charset='utf-8'><title>Ledger admin</title>"
             "<body style='font:13px system-ui;background:#0d1017;color:#e9ebf2;padding:24px'>"
@@ -4253,7 +4372,8 @@ def _admin_page(csrf):
             "<tr><th>key id</th><th>plan</th><th>exp</th><th>state</th><th>instance</th><th></th></tr>%s</table>"
             "<h3>Payments</h3><table border='1' cellpadding='6' style='border-collapse:collapse;border-color:#2a2f37'>"
             "<tr><th>time</th><th>platform</th><th>plan</th><th>amount</th><th>key</th></tr>%s</table>"
-            "</body>") % (len(d["keys"]), bound, revoked, total, "".join(rows), "".join(prows))
+            "</body>") % (len(d["keys"]), bound, revoked,
+                          _html_mod.escape(str(total)), "".join(rows), "".join(prows))
 
 
 
@@ -4307,11 +4427,17 @@ def _license_register_local(key, instance_id):
             raise ValueError("invalid or already bound key")
         kid = _key_id(key)
         d = _lic_registry()
-        rec = d["keys"].get(kid)
+        rec, _old_kid = None, None
+        for _cand in _key_ids(key):
+            if _cand in d["keys"]:
+                rec, _old_kid = d["keys"][_cand], _cand
+                break
         if rec and rec.get("revoked"):
             raise ValueError("key revoked")
         if rec and rec.get("instance") and rec["instance"] != instance_id:
             raise ValueError("key is already activated on another device")
+        if _old_kid and _old_kid != kid:
+            d["keys"].pop(_old_kid, None)      # міграція legacy-id
         d["keys"][kid] = {
             "plan": info["plan"],
             "exp": info["exp"],
@@ -4332,9 +4458,16 @@ def _license_release_local(key, instance_id):
     with _LICENSE_LOCK:
         kid = _key_id(key)
         d = _lic_registry()
-        rec = d["keys"].get(kid)
+        rec, _old_kid = None, None
+        for _cand in _key_ids(key):
+            if _cand in d["keys"]:
+                rec, _old_kid = d["keys"][_cand], _cand
+                break
         if not rec:
             raise ValueError("key not found")
+        if _old_kid and _old_kid != kid:
+            d["keys"].pop(_old_kid, None)
+            d["keys"][kid] = rec
         if rec.get("instance") and rec["instance"] != instance_id:
             raise ValueError("key belongs to another device")
         rec["instance"] = ""
@@ -4420,8 +4553,8 @@ def _tg_stars_fulfilled(msg):
         sp = msg.get("successful_payment") or {}
         chat = str((msg.get("chat") or {}).get("id") or "")
         _allowed = str((_tg_cfg() or {}).get("chat_id") or "")
-        if _allowed and chat != _allowed:
-            print("  ⚠ Stars: payment from a foreign chat ignored", flush=True)
+        if not _allowed or chat != _allowed:
+            print("  ⚠ Stars: payment from a foreign/unknown chat ignored", flush=True)
             return
         payload = str(sp.get("invoice_payload") or "")
         parts = payload.split(":")
@@ -4438,22 +4571,31 @@ def _tg_stars_fulfilled(msg):
         if _amount != _expected:
             print("  ⚠ Stars: amount %s != expected %s" % (_amount, _expected), flush=True)
             return
-        try:
-            for _p in (_read_json(PAYMENTS_FILE, []) or []):
+        if str(parts[2]) != "30":
+            print("  ⚠ Stars: unexpected days in payload", flush=True)
+            return
+        plan = "team" if parts[1] == "team" else "plus"
+        days = 30
+        # читаємо/пишемо payments під локом: інакше два паралельні апдейти
+        # з тим самим charge_id видавали два ключі (fail-open except)
+        with _WRITE_LOCK:
+            try:
+                _pays = _read_json_strict(PAYMENTS_FILE, [])
+            except Exception:
+                print("  ⚠ Stars: payments file unreadable - refusing", flush=True)
+                return
+            if not isinstance(_pays, list):
+                return
+            for _p in _pays:
                 if isinstance(_p, dict) and str(_p.get("charge_id") or "") == _charge:
                     print("  ⚠ Stars: duplicate charge ignored", flush=True)
                     return
-        except Exception:
-            pass
-        plan = "team" if parts[1] == "team" else "plus"
-        days = int(parts[2]) if str(parts[2]).isdigit() else 30
-        days = max(1, min(3650, days))
-        key = _license_make_claim(plan, days)
-        _payment_add({"ts": int(time.time()), "platform": "telegram_stars",
-                      "plan": plan, "days": days, "amount": sp.get("total_amount"),
-                      "currency": sp.get("currency"), "chat": chat,
-                      "charge_id": sp.get("telegram_payment_charge_id") or "",
-                      "key": key})
+            key = _license_make_claim(plan, days)
+            _payment_add({"ts": int(time.time()), "platform": "telegram_stars",
+                          "plan": plan, "days": days, "amount": sp.get("total_amount"),
+                          "currency": sp.get("currency"), "chat": chat,
+                          "charge_id": _charge or "",
+                          "key": key})
         text = ("✅ <b>Оплату отримано</b>\n\n"
                 "Ключ Ledger+ (%s, %d днів):\n<code>%s</code>\n\n"
                 "Встав його у Ledger → Ledger+ → Активувати ключ.\n"
@@ -4538,8 +4680,9 @@ def _tokens_check():
         if not user or not pwd:
             return "missing", ""
         try:
-            import imaplib
-            box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=10)
+            import imaplib, ssl as _ssl
+            box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=10,
+                                    ssl_context=_ssl.create_default_context())
             try:
                 box.login(user, pwd)
             finally:

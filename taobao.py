@@ -156,6 +156,32 @@ _TAOBAO_ADS = re.compile(
     re.I)
 
 
+def _taobao_href_ok(href):
+    """Строга перевірка посилання на лот Taobao/Tmall (не substring!).
+
+    Раніше достатньо було "item.taobao.com" будь-де в рядку, тож
+    file://, http://127.0.0.1, javascript: або ?item.taobao.com&id=1
+    проходили й відкривались у Playwright із живим профілем.
+    """
+    try:
+        u = urllib.parse.urlsplit(str(href or "").strip())
+    except Exception:
+        return False
+    if u.scheme != "https" or u.username or u.password:
+        return False
+    host = (u.hostname or "").lower()
+    if host not in ("item.taobao.com", "detail.tmall.com"):
+        return False
+    if not u.path.startswith("/item"):
+        return False
+    try:
+        qs = urllib.parse.parse_qs(u.query)
+    except Exception:
+        return False
+    _id = str((qs.get("id") or [""])[0]).strip()
+    return _id.isdigit() and 3 <= len(_id) <= 24
+
+
 def _taobao_is_ad(title):
     return bool(_TAOBAO_ADS.search(str(title or "")))
 
@@ -163,10 +189,8 @@ def _taobao_is_ad(title):
 def _taobao_manual(body):
     """Додати лот вручну: посилання, назва, ціна ¥, картка, варіанти."""
     href = str(body.get("href") or "").strip()
-    if "item.taobao.com" not in href and "detail.tmall.com" not in href:
-        return {"ok": False, "error": "посилання має бути на item.taobao.com або detail.tmall.com"}
-    if "id=" not in href:
-        return {"ok": False, "error": "у посиланні немає id= (відкрийте лот і скопіюйте адресу)"}
+    if not _taobao_href_ok(href):
+        return {"ok": False, "error": "посилання має бути https://item.taobao.com/item.htm?id=..."}
     try:
         price = float(body.get("price_cny") or 0)
     except (TypeError, ValueError):

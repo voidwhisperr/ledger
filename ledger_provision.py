@@ -24,11 +24,27 @@ def bind(ns, names):
         globals()[n] = ns[n]
 
 
+_PROV_LOCK = threading.RLock()
+
+
+def _serialized(fn):
+    """Provisioning змінює systemd/Caddy/порти — виконуємо строго по одному."""
+    import functools
+
+    @functools.wraps(fn)
+    def _w(*a, **k):
+        with _PROV_LOCK:
+            return fn(*a, **k)
+    return _w
+
+
+@_serialized
 def _provision_instance(name, port, subdomain, plan, paid_until):
     """Create an isolated Ledger instance as a systemd service + Caddy site."""
     name, port, subdomain = _validate_instance_params(name, port, subdomain)
     if os.name != "posix" or not shutil.which("systemctl"):
         raise ValueError("provisioning requires Linux with systemd")
+    _domain = (subdomain or "").strip()
     cid = os.urandom(4).hex()
     if not _valid_client_id(cid):
         raise ValueError("internal id generation failed")
@@ -69,10 +85,11 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
     except OSError:
         pass
     _env_path = os.path.join(_env_dir, cid + ".env")
-    with open(_env_path, "w", encoding="utf-8") as _fh:
+    _efd = os.open(_env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(_efd, "w", encoding="utf-8") as _fh:
         _fh.write("GT_AUTH_PASS=%s\n" % password)
     try:
-        os.chmod(_env_path, 0o600)
+        os.chmod(_env_path, 0o600)      # якщо файл уже існував зі старими правами
     except OSError:
         pass
     _run_user = os.environ.get("GT_CLIENT_USER") or ""
@@ -97,10 +114,14 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
                         os.chown(os.path.join(_root2, _fn), _uid, _gid)
         except Exception:
             pass
+    # За Caddy запит приходить з Host=домен: без allowlist _desktop_host_ok
+    # відхиляв би його 403 (регресія R3-CRIT-05). GT_TRUST_PROXY=1 також
+    # потрібен для коректного X-Forwarded-Proto/IP.
+    _proxy_env = ("GT_TRUST_PROXY=1 GT_ALLOWED_HOSTS=%s " % _domain) if _domain else ""
     unit = ("[Unit]\nDescription=Ledger client %s\nAfter=network.target\n\n"
             "[Service]\nType=simple\nWorkingDirectory=%s\n"
             "Environment=PORT=%d GT_DATA_DIR=%s GT_BIND=127.0.0.1 GT_PAID=0 "
-            "GT_AUTH=basic GT_NO_BROWSER=1 GT_LICENSE_SERVER_MODE=0\n"
+            "GT_AUTH=basic GT_NO_BROWSER=1 GT_LICENSE_SERVER_MODE=0 %s\n"
             "EnvironmentFile=%s\n%s"
             "NoNewPrivileges=yes\nPrivateTmp=yes\nProtectSystem=full\nProtectHome=read-only\n"
             "ExecStart=/usr/bin/python3 %s/game_tracker.py\nRestart=always\nRestartSec=3\n\n"
@@ -118,7 +139,7 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
         raise ValueError("systemd failed: " + (err or out))
     url = "http://127.0.0.1:%d" % port
     caddy_done = False
-    domain = (subdomain or "").strip()
+    domain = _domain
     if domain:
         block = ("\n# ledger-client:%s\n%s {\n    reverse_proxy 127.0.0.1:%d\n}\n# /ledger-client:%s\n"
                  % (cid, domain, port, cid))
@@ -152,6 +173,21 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
                     _run(["systemctl", "reload", "caddy"])
                 except Exception:
                     pass
+            # відкат: не лишаємо "сирий" юніт/порт, якщо Caddy не піднявся
+            try:
+                _run(["systemctl", "disable", "--now", "gametracker-%s" % cid])
+            except Exception:
+                pass
+            try:
+                os.remove(upath)
+            except OSError:
+                pass
+            try:
+                os.remove(_env_path)
+            except OSError:
+                pass
+            shutil.rmtree(os.path.join(root, cid), ignore_errors=True)
+            _run(["systemctl", "daemon-reload"])
             raise
     ok, ver = _client_health(url if not domain else "http://127.0.0.1:%d" % port)
     return {"id": cid, "name": name, "port": port, "url": url,
@@ -162,6 +198,7 @@ def _provision_instance(name, port, subdomain, plan, paid_until):
             "status": "active" if ok else "starting"}
 
 
+@_serialized
 def _deprovision_instance(cid, purge=False):
     cid = str(cid or "").strip()
     if not _valid_client_id(cid):
@@ -178,8 +215,8 @@ def _deprovision_instance(cid, purge=False):
     try:
         with open(cf, encoding="utf-8") as fh:
             text = fh.read()
-        start = text.find("# ledger-client:%s" % cid)
-        end = text.find("# /ledger-client:%s" % cid)
+        start = text.find("# ledger-client:%s\n" % cid)
+        end = text.find("# /ledger-client:%s\n" % cid)
         if start >= 0 and end > start:
             end += len("# /ledger-client:%s" % cid)
             with open(cf + ".ledger-bak", "w", encoding="utf-8") as fh:
@@ -214,10 +251,15 @@ def _chown_client_tree(cid):
         pw = _pwd.getpwnam(user)
         root = os.path.join(os.environ.get("GT_CLIENTS_ROOT") or "/var/lib/ledger-clients", cid)
         for base in (os.path.join(root, "app"), os.path.join(root, "data")):
-            for r, _dirs, files in os.walk(base):
-                os.chown(r, pw.pw_uid, pw.pw_gid)
+            for r, _dirs, files in os.walk(base, followlinks=False):
+                if os.path.islink(r):
+                    continue
+                os.chown(r, pw.pw_uid, pw.pw_gid, follow_symlinks=False)
                 for fn in files:
-                    os.chown(os.path.join(r, fn), pw.pw_uid, pw.pw_gid)
+                    fp = os.path.join(r, fn)
+                    if os.path.islink(fp):
+                        continue          # symlink data/x -> /etc/shadow не чіпаємо
+                    os.chown(fp, pw.pw_uid, pw.pw_gid, follow_symlinks=False)
     except Exception:
         pass
 
@@ -240,7 +282,11 @@ def _restore_client(cid):
         _run(["mv", data, "%s.before-restore-%s" % (data, stamp)])
     os.makedirs(data, exist_ok=True)
     path = os.path.join(_backup_root(), cid, backups[0]["name"])
-    rc, out, err = _run(["tar", "xzf", path, "-C", data], timeout=300)
+    try:
+        _safe_untar(path, data)
+        rc, out, err = 0, "", ""
+    except Exception as _te:
+        rc, out, err = 1, "", str(_te)
     _chown_client_tree(cid)
     if rec.get("service"):
         _run(["systemctl", "start", "gametracker-%s" % cid])
@@ -300,6 +346,14 @@ def _monitor_clients(alert=True):
     return clients
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_HEALTH_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _client_health(url):
     try:
         import urllib.request
@@ -307,7 +361,7 @@ def _client_health(url):
         _h = (urllib.parse.urlsplit(base).hostname or "").lower()
         if _h not in ("127.0.0.1", "localhost", "::1"):
             return False, "non-local host refused"
-        with urllib.request.urlopen(base + "/api/health", timeout=8) as resp:
+        with _HEALTH_OPENER.open(base + "/api/health", timeout=8) as resp:
             d = json.loads(resp.read().decode("utf-8", "replace"))
         return bool(d.get("ok")), str(d.get("version") or "")
     except Exception as e:

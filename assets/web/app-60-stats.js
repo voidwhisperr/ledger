@@ -347,7 +347,7 @@ function renderStats(){
   });
 
   const games = Object.entries(gameMap)
-    .map(([key,s])=>({name: s.displayName||key, ...s, margin: s.buy>0?(s.profit/s.buy*100):0}))
+    .map(([key,s])=>({name: s.displayName||key, ...s, margin: s.revenue>0?(s.profit/s.revenue*100):0}))
     .sort((a,b)=>b.profit-a.profit);
 
   const top = games.slice(0,15);

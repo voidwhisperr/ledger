@@ -135,18 +135,21 @@ def _totp_verify(code):
     code = re.sub(r"\D", "", str(code or ""))[-6:]
     if len(code) != 6:
         return False
-    step = int(time.time() // 30)
-    try:
-        used = int((_G()._read_json(_G().SECRETS_FILE, {}) or {}).get("totp_last_step") or 0)
-    except Exception:
-        used = 0
-    for off in (-1, 0, 1):
-        st = step + off
-        if hmac.compare_digest(code, _G()._totp_code(secret, st * 30)):
-            if st <= used:
-                return False          # код уже використано — replay
-            _G()._save_secrets({"totp_last_step": st})
-            return True
+    # read-check-write під локом: два паралельні запити з одним OTP
+    # інакше обидва проходили перевірку replay
+    with _G()._WRITE_LOCK:
+        step = int(time.time() // 30)
+        try:
+            used = int((_G()._read_json(_G().SECRETS_FILE, {}) or {}).get("totp_last_step") or 0)
+        except Exception:
+            used = 0
+        for off in (-1, 0, 1):
+            st = step + off
+            if hmac.compare_digest(code, _G()._totp_code(secret, st * 30)):
+                if st <= used:
+                    return False          # код уже використано — replay
+                _G()._save_secrets({"totp_last_step": st})
+                return True
     return False
 
 
@@ -186,13 +189,14 @@ def _recovery_consume(code):
     if len(norm) != 8:
         return False
     h = _G()._recovery_hash(code)
-    s = _G()._read_json(_G().SECRETS_FILE, {}) or {}
-    rows = list(s.get("totp_recovery") or [])
-    if h not in rows:
-        return False
-    rows.remove(h)
-    _G()._save_secrets({"totp_recovery": rows})
-    return True
+    with _G()._WRITE_LOCK:      # одноразовий код не можна використати двічі
+        s = _G()._read_json(_G().SECRETS_FILE, {}) or {}
+        rows = list(s.get("totp_recovery") or [])
+        if h not in rows:
+            return False
+        rows.remove(h)
+        _G()._save_secrets({"totp_recovery": rows})
+        return True
 
 
 def _auth_from_settings():
@@ -329,17 +333,20 @@ def _team_member_from_cookie(handler):
         return None
     if time.time() - int(ts) > 30 * 86400:
         return None
-    d = _G()._team_load()
-    m = next((x for x in d["members"] if x.get("id") == mid and x.get("active")), None)
-    if m:
-        _now = int(time.time())
-        _prev = int(m.get("last_seen") or 0)
-        if _now - _prev >= 300:          # не пишемо файл на кожен запит
-            m["last_seen"] = _now
-            try:
-                _G()._team_save(d)
-            except Exception:
-                pass
+    # read-modify-write під локом: інакше /api/team/remove міг загубитись,
+    # а last_seen "воскресив" видаленого учасника
+    with _G()._WRITE_LOCK:
+        d = _G()._team_load()
+        m = next((x for x in d["members"] if x.get("id") == mid and x.get("active")), None)
+        if m:
+            _now = int(time.time())
+            _prev = int(m.get("last_seen") or 0)
+            if _now - _prev >= 300:          # не пишемо файл на кожен запит
+                m["last_seen"] = _now
+                try:
+                    _G()._team_save(d)
+                except Exception:
+                    pass
     return m
 
 

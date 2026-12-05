@@ -67,7 +67,7 @@ class HttpMixin:
         trusted = (os.environ.get("GT_TRUSTED_PROXIES")
                    or "127.0.0.1,::1").strip()
         trusted_set = {p.strip() for p in trusted.split(",") if p.strip()}
-        if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "1") != "0":
+        if peer in trusted_set and os.environ.get("GT_TRUST_PROXY", "0") == "1":
             # send_error() може викликатись до parse_request() — тоді self.headers
             # ще не існує (інакше AttributeError + подвійна відповідь, Bug 2026-12-02).
             hdrs = getattr(self, "headers", None) or {}
@@ -140,8 +140,66 @@ class HttpMixin:
         self._send(code, "text/html; charset=utf-8", body.encode("utf-8"))
 
 
+    def _join_post(self):
+        """POST-підтвердження інвайту: GET лише показує форму.
+
+        GET не має змінювати стан, інакше прев'ю посилання в месенджері
+        автоматично "спалює" одноразовий інвайт до кліку людини.
+        """
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+        except Exception:
+            n = 0
+        if n <= 0 or n > 8192:
+            self._send(400, "text/html; charset=utf-8",
+                       b"<h3>Invalid invite request</h3>")
+            return
+        if not self._origin_ok():
+            self._send(403, "text/html; charset=utf-8",
+                       b"<h3>CSRF check failed - open the invite link again</h3>")
+            return
+        try:
+            form = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace"),
+                                         keep_blank_values=True)
+        except Exception:
+            form = {}
+        token = str((form.get("token") or [""])[0])
+        with _G()._WRITE_LOCK:
+            d = _G()._team_load()
+            inv = None
+            for x in d.get("invites") or []:
+                if (not x.get("used_at")
+                        and hmac.compare_digest(str(x.get("token") or "").encode("utf-8"),
+                                                token.encode("utf-8"))):
+                    inv = x
+                    break
+            if inv and int(inv.get("expires") or 0) and int(inv["expires"]) < int(time.time()):
+                inv = None
+            if not inv:
+                self._send(400, "text/html; charset=utf-8",
+                           b"<h3>Invite is invalid or already used</h3>")
+                return
+            mid = os.urandom(8).hex()
+            role = inv.get("role") if inv.get("role") in ("manager", "viewer") else "viewer"
+            d["members"].append({"id": mid, "name": str(inv.get("name") or "Team member")[:60],
+                                 "role": role, "created": int(time.time()),
+                                 "last_seen": int(time.time()), "active": True})
+            inv["used_at"] = int(time.time())
+            inv["used_by"] = mid
+            _G()._team_save(d)
+        cookie = ("gt_member=" + _G()._team_cookie_for(mid) +
+                  "; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax")
+        if self._is_https():
+            cookie += "; Secure"
+        _G()._audit("team.join", member=mid, role=role)
+        self._send(302, "text/html", b"", extra={"Location": "/", "Set-Cookie": cookie})
+
+
     def _admin_login(self, path):
         """POST-форма адмін-входу: токен у тілі, не в URL."""
+        if self._rate_limited():
+            self._send(429, "text/plain", b"429 Too Many Requests")
+            return
         origin = (self.headers.get("Origin") or "").strip()
         if origin:
             try:
@@ -444,11 +502,19 @@ class HttpMixin:
         if not email or not jwt:
             return False
         secret = (os.environ.get("GT_ORIGIN_SECRET") or "").strip()
-        if secret:
-            got = (self.headers.get("X-Origin-Secret") or "").strip()
-            if not got or not hmac.compare_digest(got.encode("utf-8"),
-                                                  secret.encode("utf-8")):
-                return False
+        if not secret:
+            # Fail closed: підпис Cf-Access-Jwt-Assertion тут не перевіряється
+            # (це робить cloudflared), тому без спільного секрету будь-який
+            # локальний процес міг підробити заголовки й отримати owner.
+            if not getattr(_G(), "_cf_secret_warned", False):
+                setattr(_G(), "_cf_secret_warned", True)
+                print("  ⚠ Cloudflare Access: GT_ORIGIN_SECRET не задано — "
+                      "режим вимкнено (fail closed)", flush=True)
+            return False
+        got = (self.headers.get("X-Origin-Secret") or "").strip()
+        if not got or not hmac.compare_digest(got.encode("utf-8"),
+                                              secret.encode("utf-8")):
+            return False
         allow = (os.environ.get("GT_ACCESS_EMAILS") or "").strip()
         if allow:
             allowed = {e.strip().lower() for e in allow.split(",") if e.strip()}
@@ -462,6 +528,8 @@ class HttpMixin:
 
     def _role(self):
         if _G().AUTH_MODE == "off":
+            if _G().REQUIRE_ACCESS and not self._cf_access_ok():
+                return "guest"      # REQUIRE_ACCESS має діяти і при AUTH=off
             return "owner"
         if _G().AUTH_MODE == "cloudflare":
             return "owner" if self._cf_access_ok() else "guest"
@@ -781,11 +849,16 @@ class HttpMixin:
             # Park a still-valid code in the previous slot: an unauthenticated
             # /request must not invalidate the code the owner already received.
             keep_prev = bool(prev_hash) and prev_exp > int(now)
+            try:
+                _tries_old = int(sec.get("recovery_tries") or 0)
+            except (TypeError, ValueError):
+                _tries_old = 0
             _G()._save_secrets({
                 "recovery_code_hash": sig, "recovery_exp": exp,
                 "recovery_code_prev_hash": prev_hash if keep_prev else "",
                 "recovery_code_prev_exp": prev_exp if keep_prev else 0,
-                "recovery_tries": 0})
+                # не скидаємо лічильник, поки чинний код лишається в prev-слоті
+                "recovery_tries": _tries_old if keep_prev else 0})
             user = str(sec.get("smtp_user") or sec.get("gmail_user") or configured)
             pw = str(sec.get("smtp_pass") or sec.get("gmail_pass") or "")
             try:
@@ -798,58 +871,61 @@ class HttpMixin:
                 self._json({"ok": False, "error_code": "email_send_failed",
                             "error": "Failed to send the recovery email"}, code=502); return
             self._json({"ok": True, "sent": True}); return
-        # confirm: окремий ліміт лише на НЕВДАЛІ спроби; валідний код ніколи
-        # не блокується лічильником (раніше спільний bucket /request + tries>=5
-        # «отруювали» правильний код після кількох невдалих спроб).
-        code = str(body.get("code") or "").strip()[:12]
-        new = str(body.get("new_password") or "")
-        try:
-            exp = int(sec.get("recovery_exp") or 0)
-            tries = int(sec.get("recovery_tries") or 0)
-        except Exception:
-            exp, tries = 0, 99
-        if tries >= 10:
-            self._json({"ok": False, "error_code": "too_many_attempts",
-                        "error": "Too many recovery attempts"}, code=429)
-            return
-        code_ok = False
-        for _h, _e in ((str(sec.get("recovery_code_hash") or ""),
-                        int(sec.get("recovery_exp") or 0)),
-                       (str(sec.get("recovery_code_prev_hash") or ""),
-                        int(sec.get("recovery_code_prev_exp") or 0))):
-            if not _h or _e < now:
-                continue
-            want = hmac.new(_G()._csrf_key(),
-                            ("recovery|" + email + "|" + code + "|" + str(_e)).encode("utf-8"),
-                            "sha256").hexdigest()
-            if hmac.compare_digest(want, _h):
-                code_ok = True
-                break
-        if not code_ok:
-            with _G()._RECOVERY_LOCK:
-                fails = [t for t in _G()._RECOVERY_CONFIRMS.get(ip, []) if now - t < 900]
-                if len(fails) >= 10:
-                    self._json({"ok": False, "error_code": "too_many_attempts",
-                                "error": "Too many recovery attempts"}, code=429); return
-                fails.append(now); _G()._RECOVERY_CONFIRMS[ip] = fails
-            _G()._save_secrets({"recovery_tries": tries + 1})
-            self._json({"ok": False, "error_code": "invalid_code",
-                        "error": "Invalid or expired code"}, code=401); return
-        if len(new) < 8:
-            self._json({"ok": False, "error_code": "password_too_short",
-                        "error": "Password must be at least 8 characters"}, code=400); return
+        # confirm: ліміт перевіряємо ДО коду, а весь read-check-write —
+        # під _RECOVERY_LOCK (паралельні /confirm з одним кодом проходили обидва)
         with _G()._RECOVERY_LOCK:
+            fails = [t for t in _G()._RECOVERY_CONFIRMS.get(ip, []) if now - t < 900]
+            if len(fails) >= 10:
+                self._json({"ok": False, "error_code": "too_many_attempts",
+                            "error": "Too many recovery attempts"}, code=429)
+                return
+            sec = _G()._read_json(_G().SECRETS_FILE, {}) or {}
+            code = str(body.get("code") or "").strip()[:12]
+            new = str(body.get("new_password") or "")
+            try:
+                exp = int(sec.get("recovery_exp") or 0)
+                tries = int(sec.get("recovery_tries") or 0)
+            except Exception:
+                exp, tries = 0, 99
+            if tries >= 10:
+                self._json({"ok": False, "error_code": "too_many_attempts",
+                            "error": "Too many recovery attempts"}, code=429)
+                return
+            code_ok = False
+            for _h, _e in ((str(sec.get("recovery_code_hash") or ""),
+                            int(sec.get("recovery_exp") or 0)),
+                           (str(sec.get("recovery_code_prev_hash") or ""),
+                            int(sec.get("recovery_code_prev_exp") or 0))):
+                if not _h or _e < now:
+                    continue
+                want = hmac.new(_G()._csrf_key(),
+                                ("recovery|" + email + "|" + code + "|" + str(_e)).encode("utf-8"),
+                                "sha256").hexdigest()
+                if hmac.compare_digest(want, _h):
+                    code_ok = True
+                    break
+            if not code_ok:
+                fails.append(now)
+                _G()._RECOVERY_CONFIRMS[ip] = fails
+                _G()._save_secrets({"recovery_tries": tries + 1})
+                self._json({"ok": False, "error_code": "invalid_code",
+                            "error": "Invalid or expired code"}, code=401)
+                return
+            if len(new) < 8:
+                self._json({"ok": False, "error_code": "password_too_short",
+                            "error": "Password must be at least 8 characters"}, code=400)
+                return
             _G()._RECOVERY_CONFIRMS.pop(ip, None)
-        _new_hash = _G()._hash_password(new)
-        # інвалідуємо всі старі сесії (+1 device_version + новий session_key)
-        _G()._revoke_sessions({"auth_hash": _new_hash, "auth_pass": "",
-                          "totp_secret": "", "totp_enabled": False, "totp_pending": "",
-                          "totp_recovery": [], "recovery_code_hash": "", "recovery_exp": 0,
-                          "recovery_code_prev_hash": "", "recovery_code_prev_exp": 0,
-                          "recovery_tries": 0})
-        setattr(_G(), "AUTH_HASH", _new_hash)
-        setattr(_G(), "AUTH_PASS", "")
-        setattr(_G(), "AUTH_MODE", "basic")
+            _new_hash = _G()._hash_password(new)
+            # інвалідуємо всі старі сесії (+1 device_version + новий session_key)
+            _G()._revoke_sessions({"auth_hash": _new_hash, "auth_pass": "",
+                              "totp_secret": "", "totp_enabled": False, "totp_pending": "",
+                              "totp_recovery": [], "recovery_code_hash": "", "recovery_exp": 0,
+                              "recovery_code_prev_hash": "", "recovery_code_prev_exp": 0,
+                              "recovery_tries": 0})
+            setattr(_G(), "AUTH_HASH", _new_hash)
+            setattr(_G(), "AUTH_PASS", "")
+            setattr(_G(), "AUTH_MODE", "basic")
         self._json({"ok": True, "reset": True})
 
 

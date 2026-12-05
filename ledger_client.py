@@ -301,8 +301,9 @@ def main():
                 return
             if _WIDGET_SHOWN.get('on'):
                 WIDGET.hide()
+                _WIDGET_SHOWN['on'] = False    # інакше віджет не відкрити вдруге
             else:
-                WIDGET.show(); _WIDGET_SHOWN['on'] = True; _WIDGET_SHOWN['on'] = True
+                WIDGET.show(); _WIDGET_SHOWN['on'] = True
         except Exception:
             pass
 
@@ -319,7 +320,12 @@ def main():
         ]
     except Exception:
         _menu = []
-    _local_page = ("127.0.0.1" in str(url)) or ("localhost" in str(url))
+    try:
+        from urllib.parse import urlsplit as _urlsplit
+        _host = (_urlsplit(str(url)).hostname or "").lower()
+    except Exception:
+        _host = ""
+    _local_page = _host in ("127.0.0.1", "localhost", "::1")
     window = webview.create_window(
         "Ledger+ — Game Account Tracker",
         url,

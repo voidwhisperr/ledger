@@ -28,7 +28,7 @@ authenticated page showed:
 Always verify the **authenticated dashboard**, not only the health endpoint:
 
 ```bash
-PW=$(python3 -c "import json;print(json.load(open('/root/.gt_secrets.json'))['auth_pass'])")
+# Пароль у файлі не зберігається (лише хеш); перевіряйте health/UI вручну
 curl -s -u admin:$PW -o /tmp/ui.html -w '%{http_code} %{size_download}\n' http://127.0.0.1:8766/
 grep -c 'UI недоступний' /tmp/ui.html   # must print 0
 ```

@@ -354,7 +354,7 @@ async function savePL(){
   try{
     const r = await fetch('/api/pl/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({purchases, rev:_plRev, force: purchases.length === 0})});
-    const res = await r.json().catch(()=>({}));
+    res = await r.json().catch(()=>({}));
     if(!r.ok || res.ok === false) throw new Error(res.error || ('HTTP '+r.status));
     _plRev = res.rev || _plRev;
     _plDirty = false;
@@ -563,7 +563,7 @@ async function restoreBackup(name){
 async function exportEncrypted(){
   const pw = prompt('Пароль для зашифрованого бекапу (мін. 8 символів)');
   if(!pw) return;
-  if(pw.length < 4){ toast('⚠ Пароль закороткий', false); return; }
+  if(pw.length < 8){ toast('⚠ Пароль закороткий (мін. 8 символів)', false); return; }
   try{
     toast('🔒 Шифрую бекап…');
     const r = await fetch('/api/backup/export/encrypted',{method:'POST',headers:{'Content-Type':'application/json'},

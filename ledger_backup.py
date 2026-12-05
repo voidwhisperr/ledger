@@ -47,6 +47,10 @@ def _read_backup_members(raw, password="", require_manifest=True):
     розпакуватись 1 ГБ. Тому кожен entry читається шматками, а ліміти
     рахуються за фактично прочитаними байтами. Повертає (manifest, members).
     """
+    # розмір СТИСНЕНОГО файлу перевіряємо ДО decrypt: інакше 60 МБ сміття
+    # змушувало виконувати PBKDF2 (200k ітерацій) на кожну спробу
+    if not raw.startswith(ENC_MAGIC) and len(raw) > BACKUP_MAX_RAW:
+        raise ValueError("файл завеликий (>50 МБ)")
     raw = _decrypt_backup(raw, password)
     if len(raw) > BACKUP_MAX_RAW:
         raise ValueError("файл завеликий (>50 МБ)")
@@ -98,11 +102,18 @@ def _read_backup_members(raw, password="", require_manifest=True):
     else:
         manifest = {"files": {}}
     listed = manifest.get("files") or {}
+    if not isinstance(listed, dict):
+        raise ValueError("manifest.json: files має бути об'єктом")
+    if require_manifest and not listed:
+        # {"files": {}} раніше повністю вимикав перевірку цілісності
+        raise ValueError("manifest.json порожній — цілісність бекапу не підтверджено")
     if listed:
         for name, meta in listed.items():
             if name not in members:
                 raise ValueError("%s: відсутній у бекапі" % name)
-            want = str((meta or {}).get("sha256") or "")
+            if not isinstance(meta, dict):
+                raise ValueError("%s: некоректний запис manifest.json" % name)
+            want = str(meta.get("sha256") or "")
             got = hashlib.sha256(members[name]).hexdigest()
             if not want or not hmac.compare_digest(got, want):
                 raise ValueError("%s: sha256 не збігається — файл пошкоджено" % name)

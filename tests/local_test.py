@@ -276,7 +276,8 @@ def main():
                         {"title": "FGO acc", "game": "FGO", "cost": 5,
                          "source": "Taobao", "account": "login: fgo1\npass: secret123"})
         acc_id = (d.get("item") or {}).get("id")
-        check("додати з даними акаунта", st == 200 and d.get("item", {}).get("account"), d)
+        check("додати з даними акаунта", st == 200 and not d.get("item", {}).get("account")
+              and d.get("item", {}).get("has_account"), d)
         st, d, _ = jreq("/api/inventory")
         it = next((x for x in d.get("items") or [] if x.get("id") == acc_id), {})
         check("пароль НЕ у списку", "account" not in it and "secret123" not in json.dumps(d))

@@ -67,7 +67,13 @@ def classify_mail(sender, subject, body):
     Тема листа — сильніший сигнал, ніж текст: у листах про повідомлення майже
     завжди згадується «order», і раніше вони приходили як «НОВЕ ЗАМОВЛЕННЯ».
     """
-    s = (sender or "").lower()
+    # Display Name у From можна підробити: домен беремо лише з адреси
+    try:
+        from email.utils import parseaddr as _pa
+        _addr = (_pa(str(sender or ""))[1] or "").lower()
+    except Exception:
+        _addr = str(sender or "").lower()
+    s = _addr
     subj = (subject or "").lower()
     text = f"{subject or ''}\n{body or ''}".lower()
     if "funpay" in s:
@@ -153,7 +159,7 @@ def parse_order_fields(body):
                 out["price"] = val
                 break
     # валюта: без неї 1000 ₽ записувались як $1000
-    _cm = _re.search(r"(₽|руб\.?|RUB|€|EUR|\$|USD)", body_s, _re.I)
+    _cm = _re.search(r"(₽|\bруб\.?\b|\bRUB\b|€|\bEUR\b|\$|\bUSD\b)", body_s, _re.I)
     if _cm:
         _tok = _cm.group(1).lower()
         out["currency"] = ("RUB" if _tok in ("₽", "руб", "руб.", "rub")

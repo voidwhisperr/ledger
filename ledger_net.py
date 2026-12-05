@@ -120,18 +120,29 @@ def _resolve_public_ips(host, port):
     return ips
 
 
+def _connect_any(ips, port, timeout):
+    """Підключитись до будь-якої з ПЕРЕВІРЕНИХ адрес (IPv4/IPv6 fallback)."""
+    last = None
+    for ip in ips:
+        try:
+            return socket.create_connection((ip, int(port)), timeout)
+        except OSError as e:
+            last = e
+    raise last or OSError("connect failed")
+
+
 class _PinnedHTTPConnection(http.client.HTTPConnection):
     def connect(self):
-        ip = _resolve_public_ips(self.host, self.port)[0]
-        self.sock = socket.create_connection((ip, self.port), self.timeout)
+        ips = _resolve_public_ips(self.host, self.port)
+        self.sock = _connect_any(ips, self.port, self.timeout)
         if self._tunnel_host:
             self._tunnel()
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     def connect(self):
-        ip = _resolve_public_ips(self.host, self.port)[0]
-        sock = socket.create_connection((ip, self.port), self.timeout)
+        ips = _resolve_public_ips(self.host, self.port)
+        sock = _connect_any(ips, self.port, self.timeout)
         if self._tunnel_host:
             self.sock = sock
             self._tunnel()
@@ -224,11 +235,17 @@ def _smart_get(url, timeout=40, allow_scraper=True):
     # анти-SSRF: жодних file://, localhost чи приватних IP — лише публічний http(s)
     if not _G()._url_public_ok(url):
         raise ValueError("unsafe URL: дозволено лише публічний http(s)")
+    _FETCH_MAX = 10 * 1024 * 1024
     try:
         req = urllib.request.Request(url, headers={"User-Agent": _G().UA, "Accept": "*/*"})
         with _G()._safe_opener.open(req, timeout=timeout) as r:
-            return r.read()
-    except Exception:
+            return r.read(_FETCH_MAX)
+    except Exception as _e:
+        _msg = str(_e).lower()
+        # SSRF/redirect відхилено — НЕ відправляємо URL у ScraperAPI
+        if any(_x in _msg for _x in ("unsafe", "blocked address", "dns lookup failed",
+                                     "private", "loopback", "link-local")):
+            raise
         if not allow_scraper:
             raise
     if not _G()._scraper_allow():
@@ -242,7 +259,7 @@ def _smart_get(url, timeout=40, allow_scraper=True):
     try:
         with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": _G().UA}),
                                     timeout=90) as r:
-            return r.read()
+            return r.read(_FETCH_MAX)
     except Exception:
         _G()._ban_key(key, 900, "news")
         raise

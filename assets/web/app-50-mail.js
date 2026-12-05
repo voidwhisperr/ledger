@@ -63,8 +63,10 @@ async function checkGmailNow(){
 
 async function saveCloud(){
   try{
-    await fetch('/api/settings/save',{method:'POST',headers:{'Content-Type':'application/json'},
+    const r = await fetch('/api/settings/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({cloud_dir:(g('cloudDir').value||'').trim()})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok || d.ok === false){ toast('⚠ '+(d.error||('HTTP '+r.status)), false); return; }
     toast('✅ Папку хмари збережено');
     await loadSettings();
   }catch(e){ toast('⚠ '+e, false); }
@@ -441,7 +443,7 @@ function renderPurchases(){
   const totalExpenses = plFilt.reduce((s,p)=>s+Number(p.expenses||0),0);
   const totalProfit = plFilt.reduce((s,p)=>s+(p.afterFee||0)-Number(p.expenses||0),0);
   const totalFees   = plFilt.reduce((s,p)=>s+(p.sell||0)*feePctOf(p),0);
-  const margin      = totalBuy>0?(totalProfit/totalBuy*100).toFixed(1):0;
+  const margin      = totalSell>0?(totalProfit/totalSell*100).toFixed(1):0;
 
   g('purCnt').textContent = plFilt.length;
   if(g('plProfit')){

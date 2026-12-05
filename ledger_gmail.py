@@ -81,8 +81,9 @@ def _gmail_login_test(user=None, pwd=None):
         return {"ok": False, "error_code": "gmail_credentials_required",
                 "error": "Gmail address or App Password is not set"}
     try:
-        import imaplib
-        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25)
+        import imaplib, ssl as _ssl
+        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25,
+                                 ssl_context=_ssl.create_default_context())
         try:
             mail.login(user, pwd)
             typ, data = mail.select("INBOX", True)
@@ -112,8 +113,9 @@ def check_gmail(dry=False):
                 "error": "A check is already running"}
     found = sent = skipped = 0
     try:
-        import imaplib, email as _email
-        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
+        import imaplib, email as _email, ssl as _ssl
+        mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30,
+                                 ssl_context=_ssl.create_default_context())
         try:
             mail.login(user, pwd)
             now = time.time()

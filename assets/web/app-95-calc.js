@@ -36,7 +36,7 @@ function lotShowSummary(sell){
     const afterFee = sell*(1-fee);
     const profit = afterFee-buy;
     g('lmSummary').style.display='block';
-    g('lmProfit').textContent=(profit>=0?'+':'')+profit.toFixed(2)+'$';
+    g('lmProfit').textContent=(profit>=0?'+':'-')+Math.abs(profit).toFixed(2)+'$';
     g('lmProfit').style.color=profit>=0?'var(--gr)':'var(--rd)';
     g('lmAfterFee').textContent=afterFee.toFixed(2)+'$';
   } else {
@@ -56,6 +56,8 @@ function calcLotFromSell(){
   const buy = parseFloat(g('lmBuyPrice').value)||0;
   if(buy>0 && sell>0){
     g('lmMarkup').value = (Math.round((sell/buy-1)*1000)/10).toFixed(1);
+  } else if(sell>0){
+    g('lmMarkup').value = '0';
   }
   lotShowSummary(sell);
 }
@@ -90,6 +92,7 @@ g('lotModal').addEventListener('click', e=>{ if(e.target===g('lotModal')) closeL
       toast('⚠ P&L не прочитано: '+(plResp.error||('HTTP '+r.status)), false);
     } else {
       purchases = Array.isArray(plResp.purchases) ? plResp.purchases : [];
+      _plRev = plResp.rev || '';      // optimistic-lock з першого завантаження
       serverOk = true;
     }
   }catch(e){

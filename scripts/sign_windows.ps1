@@ -11,7 +11,7 @@ param(
   [Parameter(Mandatory=$true)][string[]]$Files,
   [string]$Pfx = $env:LEDGER_SIGN_PFX,
   [string]$Password = $env:LEDGER_SIGN_PASS,
-  [string]$Timestamp = 'http://timestamp.digicert.com',
+  [string]$Timestamp = 'https://timestamp.digicert.com',
   [string]$Description = 'Ledger'
 )
 $ErrorActionPreference = 'Stop'

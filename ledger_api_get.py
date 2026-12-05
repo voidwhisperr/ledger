@@ -399,13 +399,16 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
             tok = os.environ.get("GT_COLLECTOR_TOKEN") or str(_sec.get("collector_token") or "")
             if not tok:
                 tok = os.urandom(16).hex()
-                _sec["collector_token"] = tok
-                try:
-                    _G()._atomic_dump(_G().SECRETS_FILE, _sec)
-                except Exception:
-                    pass
+                with _G()._WRITE_LOCK:
+                    _sec = _G()._read_json(_G().SECRETS_FILE, {}) or {}
+                    if not _sec.get("collector_token"):
+                        _sec["collector_token"] = tok
+                        _G()._save_secrets({"collector_token": tok})
+                    else:
+                        tok = str(_sec["collector_token"])
             host = str(self.headers.get("Host") or "localhost:8766")
-            proto = str(self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip() or "http"
+            # X-Forwarded-Proto довіряємо лише через self._is_https()
+            proto = "https" if self._is_https() else "http"
             self._json({"ok": True, "server": f"{proto}://{host}", "token": tok})
         elif p == "/api/supplier_roi":
             self._json(_G().supplier_roi())
@@ -502,32 +505,30 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
         elif p == "/join":
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
             _token = (qs.get("token") or [""])[0]
-            # read-modify-write під локом: два паралельні GET з одним токеном
-            # створювали двох учасників (інвайт одноразовий)
-            with _G()._WRITE_LOCK:
+            valid = False
+            if _token:
                 d = _G()._team_load()
-                inv = next((x for x in d["invites"]
-                            if x.get("token") == _token and not x.get("used_at")), None)
-                if inv and int(inv.get("expires") or 0) and int(inv["expires"]) < int(time.time()):
-                    inv = None
-                if not inv:
-                    self._send(400, "text/html; charset=utf-8",
-                               b"<h3>Invite is invalid or already used</h3>")
-                    return
-                mid = os.urandom(8).hex()
-                role = inv.get("role") if inv.get("role") in ("manager", "viewer") else "viewer"
-                d["members"].append({"id": mid, "name": str(inv.get("name") or "Team member")[:60],
-                                     "role": role, "created": int(time.time()),
-                                     "last_seen": int(time.time()), "active": True})
-                inv["used_at"] = int(time.time())
-                inv["used_by"] = mid
-                _G()._team_save(d)
-                cookie = ("gt_member=" + _G()._team_cookie_for(mid) +
-                          "; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax")
-                if self._is_https():
-                    cookie += "; Secure"
-                _G()._audit("team.join", member=mid, role=role)
-                self._send(302, "text/html", b"", extra={"Location": "/", "Set-Cookie": cookie})
+                for x in d.get("invites") or []:
+                    if (not x.get("used_at")
+                            and hmac.compare_digest(str(x.get("token") or "").encode("utf-8"),
+                                                    _token.encode("utf-8"))):
+                        exp = int(x.get("expires") or 0)
+                        valid = (not exp) or exp >= int(time.time())
+                        break
+            if not valid:
+                self._send(400, "text/html; charset=utf-8",
+                           b"<h3>Invite is invalid or already used</h3>")
+                return
+            page = ("<!doctype html><meta charset='utf-8'><title>Join Ledger</title>"
+                    "<body style='font:15px system-ui;background:#0d1017;color:#e9ebf2;padding:40px'>"
+                    "<h2>Join Ledger</h2>"
+                    "<p>Confirm that you want to join this Ledger team.</p>"
+                    "<form method='post' action='/join'>"
+                    "<input type='hidden' name='token' value='%s'>"
+                    "<button style='padding:10px 18px;font-size:15px;border-radius:8px;"
+                    "background:#7ad3a1;color:#08110b;border:0;font-weight:700'>Join</button>"
+                    "</form></body>" % _html_mod.escape(_token))
+            self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
         elif p in _G()._ADMIN_ACTION_PATHS:
             # State-changing admin/hosting endpoints are POST-only (cookie+CSRF).
             self._send(405, "text/plain", b"405 Method Not Allowed - use POST",
@@ -783,6 +784,11 @@ self.addEventListener('notificationclick', e => { e.notification.close(); client
                 _G()._taobao_save()
             self._json(_td)
         elif p == "/api/platforms":
+            if self._role() == "viewer":
+                _q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                if "refresh=1" in _q:
+                    # viewer read-only: не провокує мережеві запити токенами власника
+                    self.path = self.path.split("?")[0]
             self._json({"ok": True, **_G().platforms_data(force=("refresh=1" in self.path))})
         elif p == "/api/tunnel":
             self._json({"ok": True, "url": _G()._tunnel_url(), "log": _G()._tunnel_log_path()})

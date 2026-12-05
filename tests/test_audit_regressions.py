@@ -150,3 +150,49 @@ def test_url_public_ok_blocks_loopback(app_env):
     assert G._url_public_ok("http://127.0.0.1:9/x") is False
     assert G._url_public_ok("http://localhost:9/x") is False
     assert G._url_public_ok("file:///etc/passwd") is False
+
+def test_backup_empty_manifest_rejected(app_env):
+    """R3-CRIT-01: {"files": {}} не має вимикати перевірку SHA-256."""
+    G, _ = app_env
+    import io, json, zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(".gt_pl.json", b"[]")
+        z.writestr("manifest.json", json.dumps({"files": {}}))
+    with pytest.raises(ValueError):
+        G._read_backup_members(buf.getvalue())
+
+
+def test_license_code_prefix_and_canonical_base64(app_env):
+    """R3-CRIT-02: префікс і неканонічний base64 не створюють новий key_id."""
+    G, _ = app_env
+    import base64
+    payload = b"\x01\x01\x00\x00\x00\x00\x00\x00abcd"
+    sig = b"\x00" * 64
+    b64p = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    b64s = base64.urlsafe_b64encode(sig).decode().rstrip("=")
+    good = "LDG." + b64p + "." + b64s
+    trial = "TRIAL." + b64p + "." + b64s
+    assert G.lic.split_code(good)[1] == payload
+    assert G._key_id(good) == G._key_id(trial)      # канонічний id від payload
+    with pytest.raises(ValueError):
+        G.lic.split_code("X1." + b64p + "." + b64s)
+    with pytest.raises(ValueError):
+        G.lic.split_code("LDG." + b64p + "!." + b64s)
+
+
+def test_deal_damage_detects_field_wiping(app_env):
+    """R3-CRIT-04: занулення sell/title існуючої угоди — wiped."""
+    G, _ = app_env
+    old = [{"id": 1, "title": "Deal", "sell": 100, "buy": 50, "afterFee": 40}]
+    new = [{"id": 1, "title": "", "sell": 0, "buy": 0, "afterFee": 0}]
+    removed, wiped, changed = G._deal_damage(old, new)
+    assert removed == 0 and wiped == 1 and changed == 1
+
+
+def test_rbac_budget_limits_manager(app_env):
+    """R3-CRIT-04: годинний бюджет мутацій для manager."""
+    G, _ = app_env
+    limit = G._RBAC_LIMIT["deals"]
+    assert G._rbac_budget("deals", limit) is True
+    assert G._rbac_budget("deals", 1) is False

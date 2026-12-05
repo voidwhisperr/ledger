@@ -255,6 +255,26 @@ def wait_captcha(page, limit=300, tag=""):
 
 
 @_serialized
+def _href_ok(href):
+    """Лише https://item.taobao.com/item.htm?id=<digits> або detail.tmall.com."""
+    try:
+        u = urllib.parse.urlsplit(str(href or "").strip())
+    except Exception:
+        return False
+    if u.scheme != "https" or u.username or u.password:
+        return False
+    if (u.hostname or "").lower() not in ("item.taobao.com", "detail.tmall.com"):
+        return False
+    if not u.path.startswith("/item"):
+        return False
+    try:
+        qs = urllib.parse.parse_qs(u.query)
+    except Exception:
+        return False
+    _id = str((qs.get("id") or [""])[0]).strip()
+    return _id.isdigit() and 3 <= len(_id) <= 24
+
+
 def enrich(hrefs):
     """Відкриває сторінки лотів і збирає: оплата карткою, кількість варіантів, продано."""
     from playwright.sync_api import sync_playwright
@@ -266,6 +286,9 @@ def enrich(hrefs):
             page = ctx.new_page()
             for i, href in enumerate(hrefs[:10], 1):
                 try:
+                    if not _href_ok(href):
+                        print("  ⚠ skip unsafe href: %s" % str(href)[:100], flush=True)
+                        continue
                     page.goto(href, wait_until="domcontentloaded", timeout=45000)
                     try:
                         page.wait_for_load_state("networkidle", timeout=7000)

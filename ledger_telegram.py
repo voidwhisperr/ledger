@@ -110,16 +110,20 @@ def _strip_urls(text):
     return t.strip()
 
 
+_CUR_SYM = {"USD": "$", "EUR": "€", "RUB": "₽"}
+
+
 def _mail_details(body):
-    """Рядки-деталі для Telegram-сповіщення."""
+    """Рядки-деталі для Telegram-сповіщення (HTML-екраповані)."""
     f = _parse_order_fields(body)
     out = []
     if f["orderId"]:
-        out.append("🆔 " + f["orderId"])
+        out.append("🆔 " + _html_mod.escape(str(f["orderId"])))
     if f["price"] is not None:
-        out.append("💵 $%.2f" % f["price"])
+        _sym = _CUR_SYM.get(str(f.get("currency") or "USD").upper(), "$")
+        out.append("💵 %s%.2f" % (_sym, float(f["price"])))
     if f["game"]:
-        out.append("🎮 " + f["game"])
+        out.append("🎮 " + _html_mod.escape(str(f["game"])))
     return out
 
 

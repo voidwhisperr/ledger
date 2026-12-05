@@ -1434,6 +1434,7 @@ async function mailAct(id, action){
     let _usd = null, d = null;
     for(;;){
       const _payload = {id, action, buy, price: amount, game: (game||'')};
+      if(match && match.id) _payload.inventoryId = match.id;
       if(_usd) _payload.price_usd = _usd;
       d = await fetch('/api/mail/action',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(_payload)}).then(r=>r.json()).catch(()=>({}));
@@ -1449,12 +1450,12 @@ async function mailAct(id, action){
     }
     if(action==='add_ed' || action==='add_pl'){
       toast(t('mail.added')+' '+(action==='add_ed'?'ELDORADO':'P&L') + (match ? ' '+t('mail.fromStock') : ''));
-      if(match){
-        try{
-          await fetch('/api/inventory/status', {method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({id: match.id, status: 'sold', sale_id: id})});
-        }catch(e){}
-      }
+      // склад позначає сам бекенд (inventoryId у payload) — другий status-запит
+      // перезаписував sale_id і розсинхронював лінк
+      try{
+        if(action==='add_pl'){ const pr=await fetch('/api/pl').then(r=>r.json()); _plRev=pr.rev||_plRev; }
+        else { const er=await fetch('/api/eldorado').then(r=>r.json()); _edRev=er.rev||_edRev; }
+      }catch(e){}
       try{
         if(action==='add_ed'){
           const r=await fetch('/api/eldorado').then(x=>x.json());

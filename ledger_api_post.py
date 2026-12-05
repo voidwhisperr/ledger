@@ -46,6 +46,10 @@ class PostRoutes:
             except Exception:
                 body = {}
             if self.path == "/api/logout":
+                if not self._origin_ok():
+                    self._json({"ok": False, "error_code": "csrf_token_missing",
+                                "error": "CSRF: reload the page (Ctrl+F5)"}, code=403)
+                    return
                 # Hapus cookie selalu; revoke global HANYA jika pemanggil punya sesi
                 # yang valid. Endpoint ini publik, jadi tanpa cek ini siapa pun bisa
                 # melogout semua perangkat (nuisance/DoS).
@@ -98,6 +102,9 @@ class PostRoutes:
             print(f"  🔑 device login · IP {ip}", flush=True)
             return
         _admin_p = self.path.split("?")[0]
+        if _admin_p == "/join":
+            self._join_post()
+            return
         if _admin_p in ("/admin", "/hosting"):
             self._admin_login(_admin_p)
             return
@@ -140,9 +147,17 @@ class PostRoutes:
             try:
                 _res = _G()._import_backup_zip(raw_body, self.headers.get("X-Backup-Password", ""))
                 if _res.get("ok"):
-                    # кеші в пам'яті не мають лишатися зі старими даними
+                    # кеші/UI не мають лишатися зі старими даними після імпорту
                     try:
                         _G()._inv_load(); _G()._mailq_load()
+                    except Exception:
+                        pass
+                    try:
+                        _G().Handler.html_bytes = _G()._render_html().encode("utf-8")
+                    except Exception:
+                        pass
+                    try:
+                        _G()._taobao_load()
                     except Exception:
                         pass
                 self._json(_res)
@@ -290,7 +305,29 @@ class PostRoutes:
                 elif kind == "mail":
                     if not isinstance(data, list):
                         raise ValueError("mail backup must be a list")
-                _G()._atomic_write(target, json.dumps(data, ensure_ascii=False, indent=2))
+                if kind == "settings":
+                    # НЕ перезаписуємо файл цілком: instance_id/paid/license-поля
+                    # не мають зникати через snap_settings
+                    with _G()._WRITE_LOCK:
+                        cur = _G()._read_json(_G().SETTINGS_FILE, {}) or {}
+                        if not isinstance(cur, dict):
+                            cur = {}
+                        cur.update(data)
+                        try:
+                            _G()._apply_fee_profiles(cur)
+                        except Exception:
+                            pass
+                        _G()._atomic_write(
+                            target, json.dumps(cur, ensure_ascii=False, indent=2,
+                                               allow_nan=False))
+                    try:
+                        _G().Handler.html_bytes = _G()._render_html().encode("utf-8")
+                    except Exception:
+                        pass
+                else:
+                    with _G()._WRITE_LOCK:
+                        _G()._atomic_write(target, json.dumps(data, ensure_ascii=False,
+                                                              indent=2, allow_nan=False))
                 try:
                     if kind == "inv":
                         _G()._inv_load()
@@ -529,14 +566,23 @@ class PostRoutes:
             return
         if self.path in ("/api/license/admin/list", "/api/license/admin/revoke"):
             try:
-                if not hmac.compare_digest((self.headers.get("X-Admin-Token") or "").strip(),
-                                           _G()._license_admin_token()):
+                if self._rate_limited():
+                    self._json({"ok": False, "error": "too many attempts"}, code=429)
+                    return
+                if not _G()._admin_token_ok(self.headers.get("X-Admin-Token")):
+                    self._note_auth_fail()
                     self._json({"ok": False, "error": "admin token required"}, code=401)
                     return
                 _d = _G()._lic_registry()
                 if self.path.endswith("/revoke"):
-                    _kid = str(body.get("key_id") or _G()._key_id(body.get("key") or ""))
+                    _key = str(body.get("key") or "").strip()
+                    _kid = str(body.get("key_id") or _G()._key_id(_key))
                     _rec = _d["keys"].get(_kid)
+                    if not _rec and _key:
+                        for _cand in _G()._key_ids(_key):
+                            if _cand in _d["keys"]:
+                                _kid, _rec = _cand, _d["keys"][_cand]
+                                break
                     if not _rec:
                         self._json({"ok": False, "error": "key not found"}, code=404)
                         return
@@ -783,13 +829,15 @@ class PostRoutes:
                                 return
                         st["cloud_dir"] = _cd
                     _G()._atomic_dump(_G().SETTINGS_FILE, st)
-                    if _vault_changed:
-                        try:
-                            _G()._inv_load()
-                            _G()._inv_save()
-                        except Exception as _ve:
-                            print(f"  ⚠ Vault migrate: {_ve}", flush=True)
                     _G()._audit("settings.save", keys=",".join(sorted(str(k) for k in body.keys()))[:400])
+                # Міграцію Vault робимо ПОЗА _WRITE_LOCK: _inv_save() бере
+                # _inv_lock -> _WRITE_LOCK, і зворотний порядок давав AB-BA deadlock.
+                if _vault_changed:
+                    try:
+                        _G()._inv_load()
+                        _G()._inv_save()
+                    except Exception as _ve:
+                        print(f"  ⚠ Vault migrate: {_ve}", flush=True)
                 self._json({"ok": True, "cloud_effective": _G()._cloud_dir()})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
@@ -987,7 +1035,7 @@ class PostRoutes:
                         if fee_raw:
                             try:
                                 fee_pct = float(fee_raw)
-                                if fee_pct >= 1:
+                                if fee_pct > 1.0:
                                     fee_pct /= 100.0
                                 fee_pct = max(0.0, min(1.0, fee_pct))
                             except ValueError:
@@ -1105,7 +1153,21 @@ class PostRoutes:
             return
         if self.path == "/api/secrets/save":
             allowed = ("funpay_cookie", "zeusx_cookie", "eldorado_client_id", "eldorado_client_secret", "scraper_api_keys")
+            # Запит із самим лише X-GT-TOKEN (агент) не має права чистити
+            # куки/підміняти ключі Eldorado/ScraperAPI чи робити clear.
+            _collector_only = (self._role() != "owner"
+                               and "X-GT-TOKEN" in self.headers)
+            if _collector_only:
+                if body.get("clear") or any(k in body for k in
+                        ("eldorado_client_id", "eldorado_client_secret", "scraper_api_keys")):
+                    self._json({"ok": False, "error":
+                                "агент може зберігати лише funpay/zeusx cookie"}, code=403)
+                    return
+                allowed = ("funpay_cookie", "zeusx_cookie")
             if body.get("clear"):
+                if _collector_only:
+                    self._json({"ok": False, "error": "clear заборонено для агента"}, code=403)
+                    return
                 keys = body.get("keys") if isinstance(body.get("keys"), list) else list(allowed)
                 keys = [k for k in allowed if k != "scraper_api_keys" and k in keys]
                 _G()._save_secrets({k: "" for k in keys})
@@ -1243,13 +1305,36 @@ class PostRoutes:
                     for k in ("account", "sold_at", "sale_id"):
                         if not rec.get(k) and prev.get(k):
                             rec[k] = prev.get(k)
-                # manager не може «зменшити» склад одним запитом: раніше
-                # достатньо було одного фіктивного запису, щоб стерти до 5000
+                # manager: жодних додавань/видалень, жодних змін account,
+                # і обмежена кількість змін за годину (R3-CRIT-04)
                 if self._role() != "owner":
-                    old_items = _G()._read_json(_G().INVENTORY_FILE, []) or []
-                    if isinstance(old_items, list) and len(data) < len(old_items):
+                    with _G()._inv_lock:
+                        old_list = [x for x in list(_G()._inventory) if isinstance(x, dict)]
+                    old_ids = {str(x.get("id")) for x in old_list}
+                    new_ids = {str(x.get("id")) for x in data if isinstance(x, dict)}
+                    if old_ids != new_ids:
                         self._json({"ok": False, "error":
-                                    "видалення записів складу — лише owner"}, code=403)
+                                    "manager не може додавати/видаляти записи складу"}, code=403)
+                        return
+                    _changed = 0
+                    for rec in data:
+                        prev = _old.get(str(rec.get("id")) or "")
+                        if not prev:
+                            continue
+                        if str(rec.get("account") or "") and \
+                                str(rec.get("account") or "") != str(prev.get("account") or ""):
+                            self._json({"ok": False, "error":
+                                        "зміна паролів/акаунтів складу — лише owner"}, code=403)
+                            return
+                        rec["account"] = prev.get("account") or ""
+                        rec["sold_at"] = prev.get("sold_at") or 0
+                        rec["sale_id"] = prev.get("sale_id") or ""
+                        if any(rec.get(k) != prev.get(k)
+                               for k in ("title", "status", "cost", "note", "game")):
+                            _changed += 1
+                    if not _G()._rbac_budget("inventory", _changed):
+                        self._json({"ok": False, "error":
+                                    "перевищено годинний ліміт змін складу"}, code=429)
                         return
                 with _G()._inv_lock:
                     _G()._inventory.clear()
@@ -1338,7 +1423,7 @@ class PostRoutes:
                 if not _G()._inv_save_http(self):
                     return
                 _G()._audit("inventory.add", id=rec.get("id"), title=rec.get("title"), cost=rec.get("cost"))
-                self._json({"ok": True, "item": rec})
+                self._json({"ok": True, "item": _G()._inv_public(rec)})
             except ValueError as e:
                 self._json({"ok": False, "error": str(e)}, code=400)
             return
@@ -1358,7 +1443,8 @@ class PostRoutes:
                 if status == "sold" and not item.get("sold_at"):
                     item["sold_at"] = int(time.time())
                 if body.get("sale_id"):
-                    item["sale_id"] = body.get("sale_id")
+                    item["sale_id"] = re.sub(r"[^A-Za-z0-9_.:-]", "",
+                                             str(body.get("sale_id")))[:80]
                 public = _G()._inv_public(item)
             if not _G()._inv_save_http(self):
                 return
@@ -1563,6 +1649,7 @@ class PostRoutes:
                         item["added_to"] = "P&L"
                     if _inv_id:
                         try:
+                            _G()._inv_load()      # кеш міг бути змінений ззовні
                             with _G()._inv_lock:
                                 for _x in _G()._inventory:
                                     if isinstance(_x, dict) and str(_x.get("id")) == _inv_id:
@@ -1615,12 +1702,18 @@ class PostRoutes:
                         return
                     _old = _G()._read_json(_G().PL_FILE, []) or []
                     if self._role() != "owner" and isinstance(_old, list):
-                        _old_ids = {str(x.get("id")) for x in _old if isinstance(x, dict)}
-                        _new_ids = {str(x.get("id")) for x in data if isinstance(x, dict)}
-                        _removed = len(_old_ids - _new_ids)
-                        if _old_ids and _removed > max(3, int(len(_old_ids) * 0.1)):
+                        _removed, _wiped, _changed = _G()._deal_damage(_old, data)
+                        if _wiped:
+                            self._json({"ok": False, "error":
+                                        "очищення полів існуючих угод — лише власник"}, code=403)
+                            return
+                        if _old and _removed > max(3, int(len(_old) * 0.1)):
                             self._json({"ok": False, "error": "масове видалення угод — лише власник"},
                                        code=403)
+                            return
+                        if not _G()._rbac_budget("deals", _removed + _changed):
+                            self._json({"ok": False, "error":
+                                        "перевищено годинний ліміт змін для manager"}, code=429)
                             return
                     _G()._atomic_dump(_G().PL_FILE, data)   # snapshot робить сам dump
                     _new_rev = _G()._file_rev(_G().PL_FILE)
@@ -1655,12 +1748,18 @@ class PostRoutes:
                         return
                     _old = _G()._read_json(_G().ED_FILE, []) or []
                     if self._role() != "owner" and isinstance(_old, list):
-                        _old_ids = {str(x.get("id")) for x in _old if isinstance(x, dict)}
-                        _new_ids = {str(x.get("id")) for x in data if isinstance(x, dict)}
-                        _removed = len(_old_ids - _new_ids)
-                        if _old_ids and _removed > max(3, int(len(_old_ids) * 0.1)):
+                        _removed, _wiped, _changed = _G()._deal_damage(_old, data)
+                        if _wiped:
+                            self._json({"ok": False, "error":
+                                        "очищення полів існуючих продажів — лише власник"}, code=403)
+                            return
+                        if _old and _removed > max(3, int(len(_old) * 0.1)):
                             self._json({"ok": False, "error": "масове видалення продажів — лише власник"},
                                        code=403)
+                            return
+                        if not _G()._rbac_budget("deals", _removed + _changed):
+                            self._json({"ok": False, "error":
+                                        "перевищено годинний ліміт змін для manager"}, code=429)
                             return
                     _G()._atomic_dump(_G().ED_FILE, data)   # snapshot робить сам dump
                     _new_rev = _G()._file_rev(_G().ED_FILE)

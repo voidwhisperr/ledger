@@ -134,7 +134,7 @@ def poll():
             data = api("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
             for upd in data.get("result", []):
                 offset = max(offset, int(upd.get("update_id", 0)) + 1)
-                msg = upd.get("message") or upd.get("channel_post")
+                msg = upd.get("message")   # channel_post ігноруємо: бот не має відповідати в каналах
                 if msg:
                     handle(msg)
         except KeyboardInterrupt:

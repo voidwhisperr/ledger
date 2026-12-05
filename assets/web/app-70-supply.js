@@ -40,7 +40,7 @@ async function saveED(){
   try{
     const r = await fetch('/api/eldorado/save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({sales:edSales, rev:_edRev, force: edSales.length === 0})});
-    const res = await r.json().catch(()=>({}));
+    res = await r.json().catch(()=>({}));
     if(!r.ok || res.ok === false) throw new Error(res.error || ('HTTP '+r.status));
     _edRev = res.rev || _edRev;
     _edDirty = false;
@@ -223,7 +223,7 @@ async function saveEdEdit(id){
   s.price = Math.max(0, num(v('price'), 0));
   s.buy = Math.max(0, num(v('buy'), 0));
   const fch = String(v('fee')).trim();
-  s.fee = fch === '' ? parseFloat((s.price * 0.1).toFixed(2)) : Math.max(0, num(fch, 0));
+  s.fee = fch === '' ? parseFloat((s.price * ED_FEE).toFixed(2)) : Math.max(0, num(fch, 0));
   s.profit = parseFloat((s.price - s.fee - s.buy).toFixed(2));
   document.getElementById('edModal')?.remove();
   await saveED();
@@ -602,7 +602,7 @@ function renderSupPage(){
       const disc=p.isOnSale?`<span style="background:rgba(239,68,68,.1);color:var(--rd);border:1px solid rgba(239,68,68,.2);padding:1px 6px;border-radius:3px;font-size:11px;font-weight:700">${Number.isFinite(_disc)&&_disc>0?('-'+_disc+'%'):t('sup.sale')}</span>`:'';
       return `<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid ${p.gone?'var(--rd)':'transparent'};border-radius:12px;padding:14px;margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
-          <a href="${esc(safeLinkUrl(p.url))}" target="_blank" style="color:var(--tx);text-decoration:none;font-weight:700;font-size:15px;flex:1">${esc((p.title||'').substring(0,70))}</a>
+          <a href="${esc(safeLinkUrl(p.url))}" target="_blank" rel="noopener noreferrer" style="color:var(--tx);text-decoration:none;font-weight:700;font-size:15px;flex:1">${esc((p.title||'').substring(0,70))}</a>
           <span style="font-size:15px;font-weight:800;color:${p.gone?'var(--mu)':'var(--gr)'};white-space:nowrap">$${(p.price||0).toFixed(2)}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -614,7 +614,7 @@ function renderSupPage(){
             ${supAgeBadge(p, now, DAY)}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%">
-            <a href="${esc(safeLinkUrl(p.url))}" target="_blank" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a>
+            <a href="${esc(safeLinkUrl(p.url))}" target="_blank" rel="noopener noreferrer" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a>
             <button class="btn" style="padding:6px 10px" ${actAttr("addTargetFromSup",[_supItems[i]])} title="Цільова ціна">🎯</button>
             <button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button>
             <button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button>
@@ -630,13 +630,13 @@ function renderSupPage(){
       const _disc = Number(p.discount);
       const disc=p.isOnSale?`<span style="background:rgba(239,68,68,.1);color:var(--rd);border:1px solid rgba(239,68,68,.2);padding:1px 5px;border-radius:3px;font-size:11px;font-weight:700">${Number.isFinite(_disc)&&_disc>0?('-'+_disc+'%'):t('sup.sale')}</span>`:'—';
       const cheap=p.cheaper?`<span style="display:block;margin-top:3px;color:var(--rd);font-size:11px">💸 −$${Math.abs(p.cheaper.diff).toFixed(2)} · ${esc(p.cheaper.sourceName)}</span>`:'';
-      return`<tr${p.gone?' style="opacity:.62"':''}><td style="max-width:300px"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" style="text-decoration:none;font-weight:600">${esc(p.title)}</a></td>
+      return`<tr${p.gone?' style="opacity:.62"':''}><td style="max-width:300px"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;font-weight:600">${esc(p.title)}</a></td>
         <td><span style="display:inline-flex;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;border:1px solid;${bc}">${esc(p.sourceEmoji||'')} ${esc(p.sourceName)}</span></td>
         <td><span style="font-size:14px;font-weight:800;color:${p.gone?'var(--mu)':'var(--gr)'}">$${(p.price||0).toFixed(2)}</span>${p.comparePrice>0?`<span style="font-size:11px;color:var(--mu);text-decoration:line-through;display:block">$${p.comparePrice.toFixed(2)}</span>`:''}${cheap}</td>
         <td>${disc}</td>
         <td>${p.gone?'<span style="color:var(--mu)">—</span>':(p.available?'<span style="color:var(--gr)">✓</span>':'<span style="color:var(--rd)">✗</span>')}</td>
         <td>${supAgeBadge(p, now, DAY)}</td>
-        <td style="white-space:nowrap;text-align:right"><div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a><button class="btn" style="padding:6px 10px" ${actAttr("addTargetFromSup",[_supItems[i]])} title="Цільова ціна">🎯</button><button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button><button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button><button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" ${actAttr("openLotModal",[_supItems[i]])} title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button></div></td></tr>`;
+        <td style="white-space:nowrap;text-align:right"><div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end"><a href="${esc(safeLinkUrl(p.url))}" target="_blank" rel="noopener noreferrer" class="ilnk" style="padding:6px 10px;gap:5px;display:inline-flex;align-items:center" title="Відкрити в магазині"><svg class="ic"><use href="#ic-ext"/></svg>${t('cb.shop')}</a><button class="btn" style="padding:6px 10px" ${actAttr("addTargetFromSup",[_supItems[i]])} title="Цільова ціна">🎯</button><button class="btn" style="padding:6px 10px;gap:5px" data-hist="${esc(p.id)}" title="Історія ціни за 30 днів"><svg class="ic"><use href="#ic-chart"/></svg>${t('cb.history')}</button><button class="btn" style="padding:6px 10px;gap:5px" data-cmp="${esc(p.id)}" title="Порівняти ціну в інших магазинах"><svg class="ic"><use href="#ic-scale"/></svg>${t('cb.compare')}</button><button class="btn" style="padding:6px 10px;gap:5px;white-space:nowrap" ${actAttr("openLotModal",[_supItems[i]])} title="Калькулятор ціни лота"><svg class="ic"><use href="#ic-calc"/></svg>${t('cb.lot')}</button></div></td></tr>`;
     }).join('')+'</tbody></table>';
   }
   window._supItems=page;
@@ -654,6 +654,10 @@ function renderSupPage(){
 function supGo(n){ loadSupply(n, true); window.scrollTo({top:0,behavior:'smooth'}); }
 
 // ── стан оновлення бази + ручне оновлення ──
+function _supColor(v){
+  const raw = String(v || '').trim();
+  return /^var\(--[\w-]+\)$/.test(raw) ? raw : safeColor(raw);
+}
 function renderSupCards(list){
   const box = g('supCards'); if(!box) return;
   if(!list || !list.length){
@@ -666,9 +670,9 @@ function renderSupCards(list){
     return;
   }
   box.innerHTML = list.map(s=>
-    '<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid '+esc(String(s.color||'var(--mu)'))+';border-radius:10px;padding:10px 14px;min-width:130px">'
+    '<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid '+_supColor(s.color)+';border-radius:10px;padding:10px 14px;min-width:130px">'
     + '<div style="font-size:11px;color:var(--mu)">'+esc(String(s.emoji||''))+' '+esc(s.name)+'</div>'
-    + '<div style="font-size:18px;font-weight:700;color:'+esc(String(s.color||'var(--tx)'))+'">'+Number(s.count||0)+'</div></div>'
+    + '<div style="font-size:18px;font-weight:700;color:'+_supColor(s.color)+'">'+Number(s.count||0)+'</div></div>'
   ).join('');
   // оновимо селект
   const sel = g('supSrc');
