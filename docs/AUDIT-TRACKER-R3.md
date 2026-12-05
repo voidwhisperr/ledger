@@ -45,4 +45,4 @@
 | R3-LOW-06 | fixed | DEPLOY.md, launchers/start.bat, дубль display:none |
 | LOW-03 (known) | open | дублікати ключів legacy i18n.js (косметика) |
 
-Підсумок: 34 fixed, 4 partial (MED-03, MED-13, LOW-03, LOW-04) + відомий косметичний LOW-03(i18n).
+Підсумок: 35 fixed, 4 partial (MED-03, MED-13, LOW-03 CDP, LOW-04 POSIX) + відомий косметичний LOW-03 (i18n).
