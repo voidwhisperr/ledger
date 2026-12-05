@@ -8,6 +8,7 @@ Taobao: стан, імпорт лотів, порівняння з постач�
 """
 import json
 import math
+import urllib.parse
 import re
 import statistics
 import threading

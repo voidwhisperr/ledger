@@ -264,6 +264,44 @@ def _chown_client_tree(cid):
         pass
 
 
+def _safe_untar(path, dest):
+    """Extract a client backup tar.gz without trusting its member names.
+
+    Members must stay inside dest, may not be symlinks/hardlinks/devices, and
+    the archive is capped; restore is the one place a crafted tar could write
+    outside the client data directory.
+    """
+    dest = os.path.realpath(dest)
+    root = dest + os.sep
+    limit = 4 * 1024 ** 3
+    try:
+        with tarfile.open(path, "r:gz") as tf:
+            members = tf.getmembers()
+            if len(members) > 200000:
+                raise ValueError("archive has too many entries")
+            total = 0
+            for m in members:
+                name = m.name
+                if name.startswith("/") or ".." in name.split("/"):
+                    raise ValueError("unsafe archive member: %s" % name)
+                if m.issym() or m.islnk() or m.isdev() or m.isfifo():
+                    raise ValueError("unsupported archive member: %s" % name)
+                total += max(0, int(m.size or 0))
+                if total > limit:
+                    raise ValueError("archive too large")
+            for m in members:
+                target = os.path.realpath(os.path.join(dest, m.name))
+                if target != dest and not target.startswith(root):
+                    raise ValueError("unsafe archive member: %s" % m.name)
+            for m in members:
+                try:
+                    tf.extract(m, dest, filter="data")
+                except TypeError:
+                    tf.extract(m, dest)
+    except (tarfile.TarError, OSError) as exc:
+        raise ValueError("cannot read backup: %s" % exc)
+
+
 def _restore_client(cid):
     cid = str(cid or "").strip()
     if not _valid_client_id(cid):
