@@ -984,7 +984,7 @@ async function reportPdf(){
     const w=window.open('','_blank','width=900,height=700');
     if(!w){ toast('⚠ Дозволь спливаючі вікна для PDF', false); return; }
     const html='<!doctype html><html><head><meta charset="utf-8"><title>Ledger — '+esc(d.month||'')+'</title>'+
-      '<style>body{font-family:Arial,sans-serif;color:#111;margin:34px}h1{font-size:22px;margin:0 0 4px}'+
+      '<style>body{font-family:system-ui,"Segoe UI",sans-serif;color:#111;margin:34px}h1{font-size:22px;margin:0 0 4px}'+
       '.sub{color:#666;font-size:12px;margin-bottom:22px}table{width:100%;border-collapse:collapse;margin-top:12px}'+
       'td{border-bottom:1px solid #ddd;padding:9px 6px;font-size:13px}td:last-child{text-align:right;font-weight:700}'+
       '.note{font-size:11px;color:#666;margin-top:20px;line-height:1.5}@media print{button{display:none}}</style></head><body>'+

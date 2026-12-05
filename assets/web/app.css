@@ -1,7 +1,7 @@
 
 /* ═══════════════════════════════════════════════════════════════
    v4.6 — нова тема: Manrope, більші шрифти, м'які картки
-   Кольори — змінні, тому працюють 4 теми (Slate/Nord/Carbon/Light)
+   Кольори — змінні; наразі відвантажується одна тема (ledger)
    ═══════════════════════════════════════════════════════════════ */
 :root{
   --fs:1;
@@ -44,7 +44,7 @@
 [data-theme="ledger"] .theme-btn{border-radius:var(--r-sm)}
 /* ── Огляд ── */
 .ov-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4)}
-.ov-tile{background:var(--card2);border:1px solid var(--brd);border-radius:var(--r-md);padding:var(--sp-5) var(--sp-6)}
+.ov-tile{background:transparent;border:0;border-radius:0;padding:var(--sp-2) 0}
 .ov-k{font-size:.76rem;color:var(--mu)}
 .ov-v{font-size:1.35rem;font-weight:600;margin-top:6px;letter-spacing:-.02em}
 .ov-v.gr{color:var(--gr)}.ov-v.rd{color:var(--rd)}
@@ -152,7 +152,7 @@ body::before{
 .pl-form:not(.pl-more) .pl-adv-btn{display:none}
 #plAdvanced{display:contents}
 .pl-form:not(.pl-more) #plAdvanced{display:none}
-#plHelper{font-size:var(--fs-xs);color:var(--mu);margin:-var(--sp-1) 0 var(--sp-4);line-height:1.45}
+#plHelper{font-size:var(--fs-sm);color:var(--mu);margin:-var(--sp-1) 0 var(--sp-4);line-height:1.45}
 #plHelper.err{color:var(--rd)}
 .pl-form input.inp-err,.pl-form input.inp-err:focus{border-color:var(--rd)!important;box-shadow:0 0 0 3px rgba(248,113,113,.22)!important}
 .online-note{font-size:var(--fs-2xs);color:var(--mu);line-height:1.4;margin-top:2px;opacity:.95}
@@ -161,7 +161,7 @@ body::before{
 .set-link{display:inline-flex;align-items:center;gap:var(--sp-3);padding:var(--sp-4) var(--sp-7);border-radius:var(--r-pill);text-decoration:none;font-weight:800;font-size:var(--fs-md);line-height:1;border:1px solid transparent;transition:transform .15s,filter .15s;white-space:nowrap}
 .set-link:hover{transform:translateY(-1px);filter:brightness(1.08)}
 .set-link .ic{width:16px;height:16px}
-.set-link.tg{background:#229ED9;color:#fff}
+.set-link.tg{background:#19719B;color:#fff}
 .set-link.dc{background:#5865F2;color:#fff}
 .set-link.mail{background:var(--card2);color:var(--tx);border-color:var(--brd)}
 .set-link.demo{background:var(--a1);color:#07110c}
@@ -222,10 +222,10 @@ h1 span b{color:var(--a1);font-weight:700}
 .tab{
   display:inline-flex;align-items:center;gap:var(--sp-2);
   padding:var(--sp-5) var(--sp-8);font-size:.92rem;font-weight:600;color:var(--mu);cursor:pointer;
-  border-radius:var(--r-md) var(--r-md) 0 0;border-bottom:2px solid transparent;white-space:nowrap;transition:.15s;
+  border-radius:var(--r-md);border-bottom:0;white-space:nowrap;transition:.15s;
 }
 .tab:hover{color:var(--tx);background:color-mix(in srgb, var(--a1) 7%, transparent)}
-.tab.on{color:var(--a1);border-bottom-color:var(--a1);background:color-mix(in srgb, var(--a1) 8%, transparent)}
+.tab.on{color:var(--a1);background:color-mix(in srgb, var(--a1) 10%, transparent);box-shadow:inset 0 -2px 0 var(--a1)}
 .tc{display:none}.tc.on{display:block}
 #mnav{display:none}
 /* ── доступність: клавіатурна навігація + мобільне меню «Ще» ── */
@@ -587,3 +587,17 @@ body.drop-active{outline:2px dashed var(--a1);outline-offset:-10px}
   #tbList table{font-size:var(--fs-xs)}
   #tbList thead th:nth-child(4),#tbList tbody td:nth-child(4){display:none}
 }
+
+/* ═══════════ AURORA — ніч у фіолетово-бірюзових тонах ═══════════ */
+[data-theme="aurora"]{--shadow:0 12px 34px rgba(88,74,255,.22)}
+[data-theme="aurora"] .panel{border-color:color-mix(in srgb,var(--a1) 22%,var(--brd));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--a1) 5%,var(--card)),var(--card))}
+[data-theme="aurora"] .ph{color:var(--tx)}
+[data-theme="aurora"] .logo-i{box-shadow:0 0 26px color-mix(in srgb,var(--a1) 45%,transparent)}
+/* ═══════════ PAPER — теплий світлий світ ═══════════ */
+[data-theme="paper"]{--shadow:0 6px 18px rgba(28,26,22,.10)}
+[data-theme="paper"] body::before{display:none}
+[data-theme="paper"] .panel{background:var(--card);border:1px solid var(--brd);border-radius:var(--r-lg);box-shadow:none}
+[data-theme="paper"] .ph{border-bottom:1px solid var(--brd)}
+[data-theme="paper"] .set-link.tg{background:#2C6E8E;color:#fff}
+[data-theme="paper"] .set-link.dc{background:#4B55C8;color:#fff}

@@ -64,7 +64,7 @@
     <button class="btn" data-act="reloadPage" title="Оновити сторінку" style="padding:7px 12px">↺</button>
   </div>
 </header>
-<div id="orderBanner"><span style="font-size:17px">🔔</span><b id="orderBannerText" data-i18n="order.new">Нове замовлення</b><button class="btn gr" style="padding:5px 10px;font-size:11px" data-act="goOrders" data-i18n="order.open">Відкрити</button></div>
+<div id="orderBanner"><span style="font-size:17px">🔔</span><b id="orderBannerText" data-i18n="order.new">Нове замовлення</b><button class="btn gr" style="padding:5px 10px;font-size:12px" data-act="goOrders" data-i18n="order.open">Відкрити</button></div>
 
 <div id="onb" class="onb" role="dialog" aria-modal="true" aria-labelledby="onbTitle" aria-hidden="true" style="display:none">
   <div class="onb-card">
@@ -111,6 +111,7 @@
   <button type="button" class="mn-more-item" data-tab="setup" data-act="mnavGo" data-args='["setup"]'><svg class="ic"><use href="#ic-gear"/></svg><span data-i18n="nav.settings">Налаштування</span></button>
 </div>
 
+<main>
 <div id="tab-overview" class="tc on" role="tabpanel" aria-labelledby="tab-btn-overview">
   <div class="panel">
     <div class="ph"><span data-i18n="ov.today">Сьогодні</span>
@@ -169,18 +170,18 @@
       <button type="button" class="btn pl-more-btn" id="plMoreBtn" aria-expanded="false" aria-controls="plAdvanced" data-act="plToggleMore">⚙ <span data-i18n="f.moreOptions">Більше опцій</span> <span class="pl-more-chev" aria-hidden="true">▾</span></button>
     </div>
     <div id="plHelper" data-i18n="f.helper">Заповніть гру, ціну купівлі й продажу — цього достатньо. Комісія застосується автоматично.</div>
-<div class="pl-adv-note" style="font-size:10.5px;color:var(--mu);margin:-6px 0 10px" data-i18n="f.currencyHint">Суми вводяться у валюті угоди. Курс — скільки одиниць валюти за 1 USD; він зберігається для історії.</div>
+<div class="pl-adv-note" style="font-size:12px;color:var(--mu);margin:-6px 0 10px" data-i18n="f.currencyHint">Суми вводяться у валюті угоди. Курс — скільки одиниць валюти за 1 USD; він зберігається для історії.</div>
     <div id="invSellBanner" style="display:none;margin:0 0 10px;padding:8px 11px;border:1px solid var(--gr);border-radius:8px;background:color-mix(in srgb,var(--gr) 8%,transparent);font-size:12px;display:none;align-items:center;gap:8px">
       <span>📦 <b data-i18n="inv.sellFromStock">Продаж зі складу:</b> <span id="invSellText"></span></span>
-      <button class="btn" style="margin-left:auto;padding:3px 8px;font-size:11px" data-act="clearInvSell">✕</button>
+      <button class="btn" style="margin-left:auto;padding:3px 8px;font-size:12px" data-act="clearInvSell">✕</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.title">НАЗВА (необов.)</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.title">НАЗВА (необов.)</div>
         <input id="plTitle" data-i18n-aria="f.title" data-i18n-ph="ph.dealTitle" placeholder="напр. Arknights Starter" style="width:220px" data-input="applyProfileFee">
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.platform">ПЛАТФОРМА</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.platform">ПЛАТФОРМА</div>
         <input type="hidden" id="plPlatform" value="zeusx">
         <div class="psel" id="plPlatSel">
           <button type="button" class="psel-btn" data-i18n-aria="f.platform" data-act="plPlatToggle" data-args='["@event"]'>
@@ -200,45 +201,45 @@
         </div>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.feePct">КОМІСІЯ %</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.feePct">КОМІСІЯ %</div>
         <input type="number" id="plFeePct" data-i18n-aria="f.feePct" value="9.5" step="0.1" min="0" max="100" style="width:82px" data-input="updateFeePreview">
       </div>
       <div id="plAdvanced">
       <div id="plZeusRankWrap" style="display:none">
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.zeusRank">РАНГ ZEUSX</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.zeusRank">РАНГ ZEUSX</div>
         <select id="plZeusRank" data-i18n-aria="f.zeusRank" data-change="plZeusRankPick" style="width:120px"></select>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.currency">ВАЛЮТА УГОДИ</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.currency">ВАЛЮТА УГОДИ</div>
         <select id="plCur" data-i18n-aria="f.currency" data-change="plCurPick" style="width:115px;font-size:12px"></select>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.rate">КУРС / USD</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.rate">КУРС / USD</div>
         <input type="number" id="plFx" data-i18n-aria="f.rate" value="1" step="0.0001" min="0.000001" style="width:95px" data-input="updateFeePreview">
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.expenses">ІНШІ ВИТРАТИ</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.expenses">ІНШІ ВИТРАТИ</div>
         <input type="number" id="plExpenses" data-i18n-aria="f.expenses" value="0" step="0.01" min="0" style="width:95px" data-input="updateFeePreview">
       </div>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.buy">КУПИВ</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.buy">КУПИВ</div>
         <input type="number" id="plBuy" data-i18n-aria="f.buy" placeholder="0.00" step="0.01" min="0" style="width:90px" data-input="plFeeInput" aria-describedby="plHelper">
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.sell">ПРОДАВ</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.sell">ПРОДАВ</div>
         <input type="number" id="plSell" data-i18n-aria="f.sell" placeholder="0.00" step="0.01" min="0" style="width:90px" data-input="plFeeInput" aria-describedby="plHelper">
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.after">ПІСЛЯ КОМІСІЇ</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.after">ПІСЛЯ КОМІСІЇ</div>
         <div id="plFeePreview" style="font-family:var(--font);font-size:14px;font-weight:700;color:var(--gr);padding:6px 0">$0.00</div>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.net">ЧИСТИЙ ПРИБУТОК</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.net">ЧИСТИЙ ПРИБУТОК</div>
         <div id="plNetPreview" style="font-family:var(--font);font-size:14px;font-weight:800;color:var(--gr);padding:6px 0">$0.00</div>
       </div>
       <div>
-        <div style="font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.date">ДАТА</div>
+        <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:3px" data-i18n="f.date">ДАТА</div>
         <input type="date" id="plDate" data-i18n-aria="f.date" style="width:130px">
       </div>
       <button class="btn gr" data-act="addPLRecord" data-i18n="b.add">+ ДОДАТИ</button>
@@ -254,14 +255,14 @@
       <span><span data-i18n="k.records">ЗАПИСИ</span> (<span id="purCnt">0</span>)</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <input id="purQ" data-i18n-aria="k.search" data-i18n-ph="k.search" placeholder="Пошук..." data-input="renderPurchases" style="width:150px">
-        <select id="purFilter" data-i18n-aria="f.filterPlatform" data-change="renderPurchases" style="font-size:11px">
+        <select id="purFilter" data-i18n-aria="f.filterPlatform" data-change="renderPurchases" style="font-size:12px">
           <option value="" data-i18n="allPlat">Всі платформи</option>
           <option value="zeusx">⚡ ZeusX</option>
           <option value="funpay">🔵 FunPay</option>
           <option value="eldorado">Eldorado</option>
           <option value="notitle" data-i18n="s.noTitle">⚠ Без назви</option>
         </select>
-        <select id="plDateFilter" data-i18n-aria="f.filterPeriod" data-change="plRangeChange" style="font-size:11px">
+        <select id="plDateFilter" data-i18n-aria="f.filterPeriod" data-change="plRangeChange" style="font-size:12px">
           <option value="" data-i18n="per.all">Весь час</option>
           <option value="today" data-i18n="per.today">Сьогодні</option>
           <option value="week" data-i18n="per.week">Цей тиждень</option>
@@ -270,11 +271,11 @@
           <option value="custom" data-i18n="per.custom">📅 Свій період</option>
         </select>
         <div id="plCustomRange" style="display:none;align-items:center;gap:4px">
-          <input type="date" id="plDateFrom" data-i18n-aria="per.from" data-change="renderPurchases" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
-          <span style="color:var(--mu);font-size:11px">—</span>
-          <input type="date" id="plDateTo" data-i18n-aria="per.to" data-change="renderPurchases" style="font-size:11px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+          <input type="date" id="plDateFrom" data-i18n-aria="per.from" data-change="renderPurchases" style="font-size:12px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+          <span style="color:var(--mu);font-size:12px">—</span>
+          <input type="date" id="plDateTo" data-i18n-aria="per.to" data-change="renderPurchases" style="font-size:12px;padding:3px 5px;background:var(--card2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
         </div>
-        <select id="plSortF" data-i18n-aria="f.sort" data-change="renderPurchases" style="font-size:11px">
+        <select id="plSortF" data-i18n-aria="f.sort" data-change="renderPurchases" style="font-size:12px">
           <option value="date_d" data-i18n="s.dateDesc">Дата ↓</option>
           <option value="date_a" data-i18n="s.dateAsc">Дата ↑</option>
           <option value="profit_d" data-i18n="s.profitDesc">Прибуток ↓</option>
@@ -302,7 +303,7 @@
       <input type="text" id="edCat" list="edCatList" data-i18n-aria="ed.cat" data-i18n-ph="ed.cat" placeholder="Категорія (необов'язково)" style="font-size:13px;padding:5px 8px;background:var(--card2);border:1px solid var(--brd);border-radius:5px;color:var(--tx);width:190px">
       <datalist id="edCatList"></datalist>
       <button data-act="addEdorado" class="btn" style="padding:7px 16px;font-size:13px">➕ <span data-i18n="ed.add">Додати</span></button>
-      <label class="btn" style="padding:7px 16px;font-size:13px;cursor:pointer;background:var(--a2)">📥 <span data-i18n="ed.importCsv">Імпорт CSV</span><input type="file" id="edCsvFile" accept=".csv,.tsv" style="display:none" data-change="importEdCsv" data-args='["@el"]'></label>
+      <label class="btn" style="padding:7px 16px;font-size:13px;cursor:pointer;background:var(--a2);color:#1b1208">📥 <span data-i18n="ed.importCsv">Імпорт CSV</span><input type="file" id="edCsvFile" accept=".csv,.tsv" style="display:none" data-change="importEdCsv" data-args='["@el"]'></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
       <input id="edQ" data-i18n-aria="k.search" placeholder="🔍 Пошук..." data-input="edPageReset" style="width:200px;font-size:13px">
@@ -351,7 +352,7 @@
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <input id="supQ" data-i18n-ph="cf.search" placeholder="🔍 Пошук..." data-input="renderSupply" style="width:180px">
         <select id="supSrc" data-change="loadSupply" style="font-size:13px"><option value="" data-i18n="all">All</option></select>
-        <select id="supSort" data-change="renderSupply" style="font-size:11px">
+        <select id="supSort" data-change="renderSupply" style="font-size:12px">
           <option value="" data-i18n="cf.sortNone">Без сорт.</option>
           <option value="new" selected data-i18n="cf.sortNew">Нові першими</option>
           <option value="updated" data-i18n="cf.sortUpdated">Оновлені першими</option>
@@ -359,19 +360,19 @@
           <option value="pd" data-i18n="cf.priceDown">Ціна ↓</option>
           <option value="sale" data-i18n="cf.saleFirst">Sale першими</option>
         </select>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer">
+        <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer">
           <input type="checkbox" id="supAvail" data-change="renderSupply"> <span data-i18n="cf.avail">є в наявності</span>
         </label>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які зникли з полиць магазинів за останні 14 днів">
+        <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які зникли з полиць магазинів за останні 14 днів">
           <input type="checkbox" id="supGone" data-change="renderSupply"> <span data-i18n="cf.gone">зниклі</span>
         </label>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які в іншому магазині дешевші">
+        <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px;cursor:pointer" title="Товари, які в іншому магазині дешевші">
           <input type="checkbox" id="supCheaper" data-change="renderSupply"> <span data-i18n="cf.cheaper">дешевше</span>
         </label>
         <button class="btn" style="font-size:12px;padding:5px 11px" data-act="checkNews" title="Швидка перевірка новинок через sitemap (безкоштовно)">🆕 Новинки</button>
         <button class="btn" style="font-size:12px;padding:5px 11px" data-act="refreshSuppliers" title="Повне оновлення бази (витрачає кредити ScraperAPI)">↻ Оновити зараз</button>
-        <span id="supStatus" style="font-size:11px;color:var(--mu)"></span>
-        <button class="btn" style="font-size:9px;padding:3px 9px" data-act="loadSupply" data-args='[1, true]'>↺</button>
+        <span id="supStatus" style="font-size:12px;color:var(--mu)"></span>
+        <button class="btn" style="font-size:12px;padding:3px 9px" data-act="loadSupply" data-args='[1, true]'>↺</button>
       </div>
     </div>
     <div id="supList"><div class="none"><span class="spin">⏳</span></div></div>
@@ -386,11 +387,11 @@
       <button class="btn" style="font-size:12px;padding:5px 11px" data-act="clearMailQueue">🗑 <span data-i18n="order.clear">Очистити всі</span></button>
       <div style="display:flex;gap:8px;align-items:center">
         <span id="mailStat" style="font-size:12px;color:var(--mu)"></span>
-        <button class="btn" id="orderNotifyBtn" style="padding:5px 10px;font-size:11px" data-act="enableOrderNotifications">🔔 <span data-i18n="order.notify">Сповіщення</span></button>
-        <button class="btn" style="padding:5px 10px;font-size:11px" data-act="playOrderSound" title="Test sound">🔊</button>
-        <button class="btn" style="padding:5px 10px;font-size:11px" data-act="createDemoOrder">🧪 <span data-i18n="order.demo">Демо</span></button>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="orderSound" type="checkbox" checked> <span data-i18n="order.sound">звук</span></label>
-        <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px" title="Auto-create a deal from each new order that already has a price"><input id="autoAddOrders" type="checkbox" data-change="saveAutoAddOrders"> <span data-i18n="order.autoAdd">авто в P&L</span></label>
+        <button class="btn" id="orderNotifyBtn" style="padding:5px 10px;font-size:12px" data-act="enableOrderNotifications">🔔 <span data-i18n="order.notify">Сповіщення</span></button>
+        <button class="btn" style="padding:5px 10px;font-size:12px" data-act="playOrderSound" title="Test sound">🔊</button>
+        <button class="btn" style="padding:5px 10px;font-size:12px" data-act="createDemoOrder">🧪 <span data-i18n="order.demo">Демо</span></button>
+        <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="orderSound" type="checkbox" checked> <span data-i18n="order.sound">звук</span></label>
+        <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px" title="Auto-create a deal from each new order that already has a price"><input id="autoAddOrders" type="checkbox" data-change="saveAutoAddOrders"> <span data-i18n="order.autoAdd">авто в P&L</span></label>
         <button class="btn" data-act="loadMailQueue" data-args='[true]'>↺ <span data-i18n="an.refresh">Оновити</span></button>
       </div>
     </div>
@@ -408,7 +409,7 @@
       <div style="font-size:15px;font-weight:800" id="replyTitle">💬</div>
       <button class="btn" data-act="closeReplyGenerator" data-i18n-aria="common.close" style="padding:4px 10px">✕</button>
     </div>
-    <div id="replyHint" style="font-size:11px;color:var(--mu);margin-bottom:12px"></div>
+    <div id="replyHint" style="font-size:12px;color:var(--mu);margin-bottom:12px"></div>
     <div id="replyBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
     <div style="display:flex;justify-content:flex-end;margin-top:12px">
       <button class="btn gr" data-act="regenReply" id="replyRegen">↻</button>
@@ -445,7 +446,7 @@
         <summary style="cursor:pointer;color:var(--tx);font-weight:700" data-i18n="ch.howTo">Як отримати cookie / токени</summary>
         <div id="cookieHelpBody" data-no-i18n style="margin-top:8px;line-height:1.65"></div>
       </details>
-      <div style="font-size:11px;color:var(--mu);margin-top:8px" data-i18n="ch.cookieHelp">Chrome/Edge: F12 → Application → Cookies → funpay.com → скопіюйте значення golden_key. Зберігається лише на сервері. Без FunPay-cookie замовлення з FunPay не надходять.</div>
+      <div style="font-size:12px;color:var(--mu);margin-top:8px" data-i18n="ch.cookieHelp">Chrome/Edge: F12 → Application → Cookies → funpay.com → скопіюйте значення golden_key. Зберігається лише на сервері. Без FunPay-cookie замовлення з FunPay не надходять.</div>
     </div>
     <div id="platList"><div class="none" data-i18n="ch.loading">⏳ Завантаження...</div></div>
 
@@ -490,48 +491,48 @@
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:260px;flex:0 1 330px">
-        <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:10px;color:var(--mu)" data-i18n="tb.stat1">Економія часу</div><div style="font-size:19px;font-weight:800;color:var(--gr)">3–5 <span style="font-size:11px" data-i18n="tb.stat1u">год/день</span></div></div>
+        <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:10px;color:var(--mu)" data-i18n="tb.stat1">Економія часу</div><div style="font-size:19px;font-weight:800;color:var(--gr)">3–5 <span style="font-size:12px" data-i18n="tb.stat1u">год/день</span></div></div>
         <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:10px;color:var(--mu)" data-i18n="tb.stat2">Ціни</div><div style="font-size:19px;font-weight:800">¥ → $</div></div>
         <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:10px;color:var(--mu)" data-i18n="tb.stat3">Оновлення</div><div style="font-size:19px;font-weight:800;color:var(--a1)" data-i18n="tb.stat3v">у фоні</div></div>
         <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:10px;color:var(--mu)" data-i18n="tb.stat4">Маржа</div><div style="font-size:19px;font-weight:800;color:var(--gr)" data-i18n="tb.stat4v">одразу</div></div>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:14px">
-      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben1t">Автоматичний збір</div><div style="font-size:10.5px;color:var(--mu);line-height:1.45" data-i18n="tb.ben1d">Агент сам відкриває Таобао, оновлює лоти й чекає, поки ви пройдете капчу.</div></div>
-      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben2t">Маржа замість вгадування</div><div style="font-size:10.5px;color:var(--mu);line-height:1.45" data-i18n="tb.ben2d">Ціна в юанях, орієнтовний долар, ваша ціна продажу та потенційний прибуток — в одному рядку.</div></div>
-      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben3t">Один клік до угоди</div><div style="font-size:10.5px;color:var(--mu);line-height:1.45" data-i18n="tb.ben3d">Знайшли вигідний лот — додайте його в P&L, і він одразу стане частиною вашого обліку.</div></div>
+      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben1t">Автоматичний збір</div><div style="font-size:12px;color:var(--mu);line-height:1.45" data-i18n="tb.ben1d">Агент сам відкриває Таобао, оновлює лоти й чекає, поки ви пройдете капчу.</div></div>
+      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben2t">Маржа замість вгадування</div><div style="font-size:12px;color:var(--mu);line-height:1.45" data-i18n="tb.ben2d">Ціна в юанях, орієнтовний долар, ваша ціна продажу та потенційний прибуток — в одному рядку.</div></div>
+      <div style="background:var(--card);border:1px solid var(--brd);border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="tb.ben3t">Один клік до угоди</div><div style="font-size:12px;color:var(--mu);line-height:1.45" data-i18n="tb.ben3d">Знайшли вигідний лот — додайте його в P&L, і він одразу стане частиною вашого обліку.</div></div>
     </div>
     <div data-no-currency style="margin-top:12px;background:var(--card);border:1px solid var(--brd);border-radius:12px;padding:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div style="font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--mu)" data-i18n="taobao.demoTitle">ЯК ЦЕ ВИГЛЯДАЄ В РОБОТІ</div>
-        <div style="font-size:9px;padding:2px 7px;border:1px solid var(--brd);border-radius:999px;color:var(--mu)" data-i18n="taobao.demoBadge">ДЕМО-ПРИКЛАД</div>
+        <div style="font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--mu)" data-i18n="taobao.demoTitle">ЯК ЦЕ ВИГЛЯДАЄ В РОБОТІ</div>
+        <div style="font-size:12px;padding:2px 7px;border:1px solid var(--brd);border-radius:999px;color:var(--mu)" data-i18n="taobao.demoBadge">ДЕМО-ПРИКЛАД</div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
         <div style="background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:9px 11px">
-          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Genshin AR60</b><span style="font-size:9px;color:var(--gr);border:1px solid color-mix(in srgb,var(--gr) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.hot">HOT</span></span></div>
+          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Genshin AR60</b><span style="font-size:12px;color:var(--gr);border:1px solid color-mix(in srgb,var(--gr) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.hot">HOT</span></span></div>
           <div style="font-size:10px;color:var(--mu);margin:3px 0 6px">EU · 5★ · e-mail</div>
-          <div style="display:flex;justify-content:space-between;font-size:11px"><span data-i18n="taobao.buy">Купити</span><b>¥128 <span style="color:var(--mu)">≈$17.8</span></b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$39</b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$21.2 · 54%</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px"><span data-i18n="taobao.buy">Купити</span><b>¥128 <span style="color:var(--mu)">≈$17.8</span></b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$39</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$21.2 · 54%</b></div>
         </div>
         <div style="background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:9px 11px">
-          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Honkai: Star Rail</b><span style="font-size:9px;color:var(--yw);border:1px solid color-mix(in srgb,var(--yw) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.new">NEW</span></span></div>
+          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Honkai: Star Rail</b><span style="font-size:12px;color:var(--yw);border:1px solid color-mix(in srgb,var(--yw) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.new">NEW</span></span></div>
           <div style="font-size:10px;color:var(--mu);margin:3px 0 6px">Global · starter · 5★</div>
-          <div style="display:flex;justify-content:space-between;font-size:11px"><span data-i18n="taobao.buy">Купити</span><b>¥80 <span style="color:var(--mu)">≈$11.1</span></b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$29</b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$14.9 · 51%</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px"><span data-i18n="taobao.buy">Купити</span><b>¥80 <span style="color:var(--mu)">≈$11.1</span></b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$29</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$14.9 · 51%</b></div>
         </div>
         <div style="background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:9px 11px">
-          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Wuthering Waves</b><span style="font-size:9px;color:var(--a1);border:1px solid color-mix(in srgb,var(--a1) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.value">VALUE</span></span></div>
+          <div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12px">Wuthering Waves</b><span style="font-size:12px;color:var(--a1);padding:3px 8px;border:1px solid color-mix(in srgb,var(--a1) 40%,var(--brd));border-radius:5px;padding:1px 5px"> <span data-i18n="taobao.value">VALUE</span></span></div>
           <div style="font-size:10px;color:var(--mu);margin:3px 0 6px">Asia · 2×5★ · linked</div>
-          <div style="display:flex;justify-content:space-between;font-size:11px"><span data-i18n="taobao.buy">Купити</span><b>¥245 <span style="color:var(--mu)">≈$34.0</span></b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$59</b></div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$19.1 · 32%</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px"><span data-i18n="taobao.buy">Купити</span><b>¥245 <span style="color:var(--mu)">≈$34.0</span></b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px"><span data-i18n="taobao.sell">Продати</span><b>$59</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px;color:var(--gr)"><span data-i18n="taobao.margin">Маржа</span><b>+$19.1 · 32%</b></div>
         </div>
       </div>
       <div style="font-size:10px;color:var(--mu);margin-top:7px" data-i18n="taobao.demoNote">Це демонстраційний приклад у USD. Реальні лоти, ціни й маржа з’являться після запуску агента.</div>
     </div>
-    <details id="tbHow" style="margin-top:12px;font-size:11.5px;color:var(--mu);line-height:1.6">
+    <details id="tbHow" style="margin-top:12px;font-size:12px;color:var(--mu);line-height:1.6">
       <summary style="cursor:pointer;color:var(--tx);font-weight:600" data-i18n="tb.how">Як працює агент і що потрібно</summary>
       <div data-i18n="tb.d1" style="margin-top:8px">Збирається колектором на вашому ПК. Агент працює у фоні (автозапуск при вході в Windows) і сам відкриває вікно браузера, якщо його немає. Капчу проходите ви — колектор чекає. Ціни в юанях, нижче — орієнтовний долар.</div>
       <div data-i18n="tb.d2" style="margin-top:6px">Мітки: натисніть 💳 біля лота, якщо там оплата карткою, і 🎛 — скільки варіантів акаунтів. Taobao часто блокує автоматичне читання сторінок лотів, тому ручна мітка — найнадійніше.</div>
@@ -560,7 +561,7 @@
     </div>
     <details id="agentSetup" data-paid-only style="margin-bottom:12px;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px">
       <summary style="cursor:pointer;font-size:12px;font-weight:700">⚙ Налаштування Taobao-агента</summary>
-      <div style="font-size:11.5px;color:var(--mu);line-height:1.55;margin-top:8px">
+      <div style="font-size:12px;color:var(--mu);line-height:1.55;margin-top:8px">
         <div>Сервер: <code id="agentServer">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" data-act="copyAgent" data-args='["agentServer"]'>Копіювати</button></div>
         <div style="margin-top:4px">Токен: <code id="agentToken">—</code> <button class="btn" style="padding:2px 7px;font-size:10px" data-act="copyAgent" data-args='["agentToken"]'>Копіювати</button></div>
         <div style="margin-top:6px">На ПК: запусти <b>launchers\install_taobao_agent.bat</b> з папки Ledger, встав ці два значення, дочекайся Chromium. Потім один раз увійди в Taobao через QR.</div>
@@ -588,7 +589,7 @@
         <input id="tbGameQuery" style="font-size:12px;padding:6px 9px;width:235px;background:var(--card);border:1px solid var(--brd);border-radius:8px;color:var(--tx)" placeholder="Запит Taobao (китайською)">
         <button class="btn" style="font-size:12px;padding:6px 11px" data-act="tbAddGame">＋ <span data-i18n="tb.gameAdd">Додати</span></button>
       </div>
-      <div style="font-size:11px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
+      <div style="font-size:12px;color:var(--mu);margin-top:6px" data-i18n="tb.gameHint">Запит — те, що Taobao показує в адресі після ?q=. Приклад: 明日方舟终末地 初始号</div>
     </div>
     <div class="tb-filters">
       <input id="tbQ" placeholder="🔍 Пошук по назві..." data-input="renderTaobao" style="width:220px">
@@ -625,7 +626,7 @@
     </div>
     <div id="tbCartInfo" style="font-size:12px;margin-bottom:10px"></div>
     <div id="tbList"><div class="none">⏳ Завантаження...</div></div>
-    <div id="tbRuns" style="font-size:11px;color:var(--mu);margin-top:10px"></div>
+    <div id="tbRuns" style="font-size:12px;color:var(--mu);margin-top:10px"></div>
   </div>
 </div>
 
@@ -639,7 +640,7 @@
         <input id="vaultEnabled" type="checkbox" data-change="saveVault">
         <span data-i18n="vault.label">Шифрувати дані акаунтів</span>
       </label>
-      <span style="font-size:11px;color:var(--mu)" data-i18n="vault.hint">Ключ у .gt_secrets.json; список показує лише маску, повний логін — по кнопці «Показати».</span>
+      <span style="font-size:12px;color:var(--mu)" data-i18n="vault.hint">Ключ у .gt_secrets.json; список показує лише маску, повний логін — по кнопці «Показати».</span>
     </div>
     <div style="font-size:13px;color:var(--mu);margin-bottom:14px" data-i18n="inv.intro">Bought accounts: what they cost, from whom, and whether they sold. Shows real margin and how much money is frozen.</div>
     <div id="invSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"></div>
@@ -653,8 +654,8 @@
       </label>
       <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="invAdd">＋ <span data-i18n="btn.add">Додати</span></button>
       <input id="lotMarkup" type="hidden" value="30">
-      <button class="btn" style="font-size:11px;padding:6px 9px" data-act="lotsCsv" data-args='["inventory"]' title="CSV лотів зі складу (ціна = собівартість × 1.3)">⬇ <span data-i18n="inv.csvStock">CSV (stock, +30%)</span></button>
-      <button class="btn" style="font-size:11px;padding:6px 9px" data-act="lotsCsv" data-args='["suppliers"]' title="CSV лотів із каталогу постачальників (ціна = закупівля × 1.3)">⬇ <span data-i18n="inv.csvSup">CSV (suppliers, +30%)</span></button>
+      <button class="btn" style="font-size:12px;padding:6px 9px" data-act="lotsCsv" data-args='["inventory"]' title="CSV лотів зі складу (ціна = собівартість × 1.3)">⬇ <span data-i18n="inv.csvStock">CSV (stock, +30%)</span></button>
+      <button class="btn" style="font-size:12px;padding:6px 9px" data-act="lotsCsv" data-args='["suppliers"]' title="CSV лотів із каталогу постачальників (ціна = закупівля × 1.3)">⬇ <span data-i18n="inv.csvSup">CSV (suppliers, +30%)</span></button>
       <select id="invFilter" data-change="renderInventory" style="font-size:13px;margin-left:auto">
         <option value="" data-i18n="inv.all">Всі</option>
         <option value="in_stock" data-i18n="inv.inStock">На складі</option>
@@ -687,7 +688,7 @@
   <div class="panel" style="margin-bottom:14px">
     <div class="ph" style="margin-bottom:12px">📊 <span data-i18n="an.mergedTitle">ЗВЕДЕНО — ВСІ ЦИФРИ В ОДНОМУ МІСЦІ</span></div>
 
-    <div style="font-size:11px;letter-spacing:1px;color:var(--mu);margin-bottom:6px">🛒 <span data-i18n="an.merged">P&amp;L + ELDORADO — разом</span></div>
+    <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--mu);margin-bottom:6px">🛒 <span data-i18n="an.merged">P&amp;L + ELDORADO — разом</span></div>
     <div class="stats" id="plStats">
       <div class="sc cg"><div class="sl" data-i18n="pl.profit">ПРИБУТОК</div><div class="sv" id="plProfit">$0</div></div>
       <div class="sc c1"><div class="sl" data-i18n="pl.revenue">ВИРУЧКА</div><div class="sv" id="plRevenue">$0</div></div>
@@ -727,39 +728,39 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px">
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.sup.label">Оновлення каталогу</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.sup.desc">Як часто перевіряти ціни та наявність у постачальників. 6 год = 4 рази на добу.</div>
-          <div style="display:flex;align-items:center;gap:5px"><input id="stSupHours" type="number" min="1" max="48" step="1" style="width:80px"><span style="font-size:11px;color:var(--mu)" data-i18n="sched.hours">год</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.sup.desc">Як часто перевіряти ціни та наявність у постачальників. 6 год = 4 рази на добу.</div>
+          <div style="display:flex;align-items:center;gap:5px"><input id="stSupHours" type="number" min="1" max="48" step="1" style="width:80px"><span style="font-size:12px;color:var(--mu)" data-i18n="sched.hours">год</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.news.label">Пошук новинок</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.news.desc">Як часто шукати нові товари та зміни на сайтах. 1 год = щогодини.</div>
-          <div style="display:flex;align-items:center;gap:5px"><input id="stNewsHours" type="number" min="0.25" max="24" step="0.25" style="width:80px"><span style="font-size:11px;color:var(--mu)" data-i18n="sched.hours">год</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.news.desc">Як часто шукати нові товари та зміни на сайтах. 1 год = щогодини.</div>
+          <div style="display:flex;align-items:center;gap:5px"><input id="stNewsHours" type="number" min="0.25" max="24" step="0.25" style="width:80px"><span style="font-size:12px;color:var(--mu)" data-i18n="sched.hours">год</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.credits.label">Ліміт кредитів</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.credits.desc">Скільки кредитів ScraperAPI можна витратити за добу. Не користуєшся — не змінюй.</div>
-          <div style="display:flex;align-items:center;gap:5px"><input id="stScraperLimit" type="number" min="1" max="5000" step="1" style="width:80px"><span style="font-size:11px;color:var(--mu)" data-i18n="sched.credits.unit">кр./день</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.credits.desc">Скільки кредитів ScraperAPI можна витратити за добу. Не користуєшся — не змінюй.</div>
+          <div style="display:flex;align-items:center;gap:5px"><input id="stScraperLimit" type="number" min="1" max="5000" step="1" style="width:80px"><span style="font-size:12px;color:var(--mu)" data-i18n="sched.credits.unit">кр./день</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px">ScraperAPI keys</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px">Optional. One 32-character key per line; used only when a supplier blocks direct access.</div>
-          <textarea id="stScraperKeys" rows="2" placeholder="one key per line" autocomplete="off" spellcheck="false" style="width:100%;font-size:11px;resize:vertical"></textarea>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button class="btn gr" style="font-size:11px;padding:5px 9px" data-act="saveScraperKeys">✓ Save</button><span id="stScraperKeysInfo" style="font-size:10.5px;color:var(--mu)">—</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px">Optional. One 32-character key per line; used only when a supplier blocks direct access.</div>
+          <textarea id="stScraperKeys" rows="2" placeholder="one key per line" autocomplete="off" spellcheck="false" style="width:100%;font-size:12px;resize:vertical"></textarea>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button class="btn gr" style="font-size:12px;padding:5px 9px" data-act="saveScraperKeys">✓ Save</button><span id="stScraperKeysInfo" style="font-size:12px;color:var(--mu)">—</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.digest.label">Час дайджесту</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.digest.desc">Година, коли надсилати підсумок дня в Telegram (0–23).</div>
-          <div style="display:flex;align-items:center;gap:5px"><input id="stDigestHour" type="number" min="0" max="23" step="1" style="width:80px"><span style="font-size:11px;color:var(--mu)" data-i18n="sched.hour">год</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.digest.desc">Година, коли надсилати підсумок дня в Telegram (0–23).</div>
+          <div style="display:flex;align-items:center;gap:5px"><input id="stDigestHour" type="number" min="0" max="23" step="1" style="width:80px"><span style="font-size:12px;color:var(--mu)" data-i18n="sched.hour">год</span></div>
         </label>
         <label style="display:block;background:var(--card2);border:1px solid var(--brd);border-radius:9px;padding:10px 11px">
           <div style="font-size:12px;font-weight:700;margin-bottom:3px" data-i18n="sched.deal.label">Поріг вигідного лоту</div>
-          <div style="font-size:10.5px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.deal.desc">У скільки разів ціна має бути нижчою за твою, щоб прийшов алерт. 5× = ціна ≤ 20% твоєї.</div>
-          <div style="display:flex;align-items:center;gap:5px"><input id="stDealX" type="number" min="1" max="100" step="0.5" style="width:80px"><span style="font-size:11px;color:var(--mu)">×</span></div>
+          <div style="font-size:12px;color:var(--mu);line-height:1.45;margin-bottom:6px" data-i18n="sched.deal.desc">У скільки разів ціна має бути нижчою за твою, щоб прийшов алерт. 5× = ціна ≤ 20% твоєї.</div>
+          <div style="display:flex;align-items:center;gap:5px"><input id="stDealX" type="number" min="1" max="100" step="0.5" style="width:80px"><span style="font-size:12px;color:var(--mu)">×</span></div>
         </label>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
         <button class="btn" style="font-size:12px;padding:6px 12px" data-act="saveSchedule">💾 <span data-i18n="sched.save">Зберегти розклад</span></button>
-        <span style="font-size:10.5px;color:var(--mu)" data-i18n="sched.hint">Не впевнений? Залиш значення як є — це безпечні дефолти.</span>
+        <span style="font-size:12px;color:var(--mu)" data-i18n="sched.hint">Не впевнений? Залиш значення як є — це безпечні дефолти.</span>
       </div>
     </div>
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--brd)">
@@ -768,14 +769,14 @@
       <textarea id="targetPrices" placeholder="Genshin | 15&#10;Honkai Star Rail | 12" style="width:100%;height:74px;font-family:var(--font);font-size:12px"></textarea>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
         <button class="btn gr" style="font-size:12px;padding:6px 12px" data-act="savePriceTargets">💾 <span data-i18n="target.save">Зберегти цілі</span></button>
-        <span style="font-size:10.5px;color:var(--mu)" data-i18n="target.needPrice">Потрібно увімкнути Telegram-сповіщення «Падіння цін».</span>
+        <span style="font-size:12px;color:var(--mu)" data-i18n="target.needPrice">Потрібно увімкнути Telegram-сповіщення «Падіння цін».</span>
       </div>
     </div>
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--brd)">
       <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px">
         <div style="font-size:14px;font-weight:800">📄 <span data-i18n="rep.title">Місячний звіт</span></div>
         <input id="repMonth" type="month" style="font-size:13px">
-        <label style="font-size:11px;color:var(--mu)"><span data-i18n="rep.tax">Податок %</span> <input id="repTaxRate" type="number" min="0" max="50" step="0.1" style="width:64px" data-change="saveTaxRate"></label>
+        <label style="font-size:12px;color:var(--mu)"><span data-i18n="rep.tax">Податок %</span> <input id="repTaxRate" type="number" min="0" max="50" step="0.1" style="width:64px" data-change="saveTaxRate"></label>
         <button class="btn" style="font-size:12px;padding:6px 11px" data-act="loadReport" data-i18n="rep.show">Показати</button>
         <a class="btn" id="repCsv" style="font-size:12px;padding:6px 11px;text-decoration:none" href="#">⬇ CSV</a>
         <button class="btn" style="font-size:12px;padding:6px 11px" data-act="reportPdf">🖨 PDF</button>
@@ -799,9 +800,9 @@
       <input id="cfAvailable" type="date" title="Доступно з (Hold → Available)" style="width:140px">
       <input id="cfNote" placeholder="Коментар" data-i18n-ph="cf.note" style="width:150px">
       <button class="btn gr" data-act="cashflowAdd">＋ <span data-i18n="cf.add">Додати</span></button>
-      <label class="btn" style="font-size:11px;cursor:pointer">⬆ <span data-i18n="cf.payoutCsv">Payout CSV</span><input id="cfImport" type="file" accept=".csv,text/csv" data-change="importCashflowCsv" data-args='["@el"]' style="display:none"></label>
+      <label class="btn" style="font-size:12px;cursor:pointer">⬆ <span data-i18n="cf.payoutCsv">Payout CSV</span><input id="cfImport" type="file" accept=".csv,text/csv" data-change="importCashflowCsv" data-args='["@el"]' style="display:none"></label>
     </div>
-    <details style="margin-bottom:10px;font-size:11px;color:var(--mu)">
+    <details style="margin-bottom:10px;font-size:12px;color:var(--mu)">
       <summary style="cursor:pointer;font-weight:700">⚙ <span data-i18n="cf.rules">Правила payout (днів до Available)</span></summary>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:7px" id="pdRules">
         <label>G2G <input id="pd_g2g" type="number" min="0" max="90" style="width:56px"></label>
@@ -811,7 +812,7 @@
         <label>FunPay <input id="pd_funpay" type="number" min="0" max="90" style="width:56px"></label>
         <label>Eldorado <input id="pd_eldorado" type="number" min="0" max="90" style="width:56px"></label>
         <label><span data-i18n="f.other">Інше</span> <input id="pd_other" type="number" min="0" max="90" style="width:56px"></label>
-        <button class="btn" style="font-size:11px;padding:4px 9px" data-act="savePayoutRules" data-i18n="cf.save">Зберегти</button>
+        <button class="btn" style="font-size:12px;padding:4px 9px" data-act="savePayoutRules" data-i18n="cf.save">Зберегти</button>
         <span data-i18n="cf.priority">Дата в полі «Доступно з» має пріоритет.</span>
       </div>
     </details>
@@ -819,33 +820,33 @@
   </div>
   <div class="panel" style="margin-bottom:14px">
     <div class="ph">📥 <span data-i18n="imp.title">ІМПОРТ ПРОДАЖІВ</span></div>
-    <div style="font-size:11.5px;color:var(--mu);margin:-4px 0 9px" data-i18n="imp.hint">CSV з G2G / Gameflip / PlayerAuctions. Колонки: date, title/item, price/amount, fee (необов’язково), order id (необов’язково). Собівартість підтягується зі складу, якщо є збіг.</div>
+    <div style="font-size:12px;color:var(--mu);margin:-4px 0 9px" data-i18n="imp.hint">CSV з G2G / Gameflip / PlayerAuctions. Колонки: date, title/item, price/amount, fee (необов’язково), order id (необов’язково). Собівартість підтягується зі складу, якщо є збіг.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select id="impPlatform" data-i18n-aria="imp.platform" style="font-size:12px"><option value="g2g">G2G</option><option value="gameflip">Gameflip</option><option value="pa">PlayerAuctions</option></select>
-      <input id="impFile" data-i18n-aria="imp.file" type="file" accept=".csv,text/csv" data-change="importCsvFile" data-args='["@el"]' style="font-size:11px">
-      <label style="font-size:11px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="impCashflow" type="checkbox" checked> <span data-i18n="imp.createHold">створити Hold</span></label>
+      <input id="impFile" data-i18n-aria="imp.file" type="file" accept=".csv,text/csv" data-change="importCsvFile" data-args='["@el"]' style="font-size:12px">
+      <label style="font-size:12px;color:var(--mu);display:flex;align-items:center;gap:4px"><input id="impCashflow" type="checkbox" checked> <span data-i18n="imp.createHold">створити Hold</span></label>
       <button class="btn gr" id="impRun" style="display:none" data-act="runSalesImport" data-i18n="imp.import">Імпортувати</button>
-      <span id="impInfo" style="font-size:11px;color:var(--mu)"></span>
+      <span id="impInfo" style="font-size:12px;color:var(--mu)"></span>
     </div>
     <div id="impPreview" style="margin-top:9px"></div>
   </div>
 
   <div class="panel" style="margin-bottom:14px">
     <div class="ph">🏭 <span data-i18n="roi.title">SUPPLIER ROI</span></div>
-    <div style="font-size:11.5px;color:var(--mu);margin:-4px 0 9px" data-i18n="roi.hint">Прибуток, ROI і sell-through по постачальниках — на основі складу та прив’язаних продажів.</div>
+    <div style="font-size:12px;color:var(--mu);margin:-4px 0 9px" data-i18n="roi.hint">Прибуток, ROI і sell-through по постачальниках — на основі складу та прив’язаних продажів.</div>
     <div id="supRoi"><div class="none">⏳ …</div></div>
   </div>
   <div class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
       <div class="ph" style="margin:0">📊 СТАТИСТИКА ПО ІГРАХ</div>
       <div style="display:flex;gap:8px;align-items:center">
-        <select id="statsPlatform" data-change="renderStats" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+        <select id="statsPlatform" data-change="renderStats" style="font-size:12px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
           <option value="" data-i18n="allPlat">Всі платформи</option>
           <option value="zeusx">⚡ ZeusX</option>
           <option value="funpay">🔵 FunPay</option>
           <option value="eldorado">Eldorado</option>
         </select>
-        <select id="statsPeriod" data-change="renderStats" style="font-size:11px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
+        <select id="statsPeriod" data-change="renderStats" style="font-size:12px;padding:4px 8px;background:var(--bg2);border:1px solid var(--brd);border-radius:4px;color:var(--tx)">
           <option value="" data-i18n="per.all">Весь час</option>
           <option value="month" data-i18n="per.month">Цей місяць</option>
           <optgroup label="Місяці" id="statsMonthGroup"></optgroup>
@@ -858,11 +859,11 @@
     <div id="statsCompare" style="margin-bottom:18px"></div>
     <!-- Графік по іграх -->
     <div style="margin-bottom:18px">
-      <div style="font-size:11px;color:var(--mu);letter-spacing:1px;margin-bottom:8px">ТОП ІГРИ ПО ПРИБУТКУ</div>
+      <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:8px">ТОП ІГРИ ПО ПРИБУТКУ</div>
       <div style="height:280px;position:relative"><canvas id="statsChart"></canvas></div>
     </div>
     <!-- Таблиця по іграх -->
-    <div style="font-size:11px;color:var(--mu);letter-spacing:1px;margin-bottom:8px" data-i18n="an.detail">ДЕТАЛЬНА ТАБЛИЦЯ</div>
+    <div style="font-size:12px;color:var(--mu);letter-spacing:1px;margin-bottom:8px" data-i18n="an.detail">ДЕТАЛЬНА ТАБЛИЦЯ</div>
     <div id="statsTable"></div>
   </div>
 </div>
@@ -891,15 +892,15 @@
     <div style="font-size:12.5px;color:var(--mu);line-height:1.6;margin-bottom:9px" data-i18n="app.desc">Встанови Ledger як застосунок на телефон або комп’ютер: іконка на робочому столі, повноекранний режим, швидший запуск.</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="btn gr" id="pwaInstallBtn" data-act="pwaInstall">⬇ <span data-i18n="app.install">Встановити Ledger</span></button>
-      <span id="pwaStatus" style="font-size:11.5px;color:var(--mu)"></span>
+      <span id="pwaStatus" style="font-size:12px;color:var(--mu)"></span>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-top:7px" data-i18n="app.hint">Android/Chrome: кнопка вище або меню ⋮ → «Встановити застосунок». iPhone/Safari: «Поділитися» → «На екран Домівки».</div>
+    <div style="font-size:12px;color:var(--mu);margin-top:7px" data-i18n="app.hint">Android/Chrome: кнопка вище або меню ⋮ → «Встановити застосунок». iPhone/Safari: «Поділитися» → «На екран Домівки».</div>
   </div>
 
   <div class="panel" id="mobilePanel" data-set-cat="devices" style="margin-bottom:14px">
     <div class="ph"><span>📱 <span data-i18n="mobile.title">Мобільний доступ</span></span><button class="btn" data-act="refreshMobile" style="font-size:12px;padding:6px 10px">↻ <span data-i18n="mobile.refresh">Оновити</span></button></div>
     <div id="mobileBody" style="font-size:12.5px;color:var(--mu)">…</div>
-    <div id="mobileUpdated" style="font-size:11px;color:var(--gr);margin-top:4px"></div>
+    <div id="mobileUpdated" style="font-size:12px;color:var(--gr);margin-top:4px"></div>
   </div>
 
   <div class="panel" id="desktopPanel" data-set-cat="devices" style="display:none;margin-bottom:14px">
@@ -912,7 +913,7 @@
       <input type="checkbox" id="compactMode" data-change="setCompact" data-args='["@checked"]'>
       <span data-i18n="desk.compact">Компактний режим (більше рядків на екрані)</span>
     </label>
-    <div style="font-size:11.5px;color:var(--mu);margin-top:6px" data-i18n="desk.hint">Хрестик ховає вікно в трей; вийти повністю можна через меню трея.</div>
+    <div style="font-size:12px;color:var(--mu);margin-top:6px" data-i18n="desk.hint">Хрестик ховає вікно в трей; вийти повністю можна через меню трея.</div>
     <div style="margin-top:9px"><button class="btn gr" data-act="saveDesktopPrefs">✓ <span data-i18n="desk.save">Зберегти</span></button></div>
   </div>
 
@@ -940,15 +941,15 @@
       <button class="btn gr" id="pwEnableBtn" data-act="pwEnable" data-i18n="pw.enable">Enable password</button>
       <button class="btn" id="pwDisableBtn" data-act="pwDisable" data-i18n="pw.disable">Disable password</button>
     </div>
-    <div style="font-size:11.5px;color:var(--mu);margin-top:8px" data-i18n="pw.hint">Without a password anyone who opens the link gets in. Set one if the app is reachable from the internet.</div>
+    <div style="font-size:12px;color:var(--mu);margin-top:8px" data-i18n="pw.hint">Without a password anyone who opens the link gets in. Set one if the app is reachable from the internet.</div>
   </div>
 
   <div class="panel" id="auditPanel" data-set-cat="security" style="margin-bottom:14px">
     <div class="ph" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="audit.title">ЖУРНАЛ ДІЙ</span>
-      <button class="btn" style="font-size:11px;padding:4px 10px" data-act="loadAudit">↻</button>
+      <button class="btn" style="font-size:12px;padding:4px 10px" data-act="loadAudit">↻</button>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:8px" data-i18n="audit.hint">Останні зміни угод, комісій, складу й налаштувань. Секрети й паролі не пишуться.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:8px" data-i18n="audit.hint">Останні зміни угод, комісій, складу й налаштувань. Секрети й паролі не пишуться.</div>
     <div id="auditList" style="max-height:280px;overflow:auto"><div class="none">Завантаження…</div></div>
   </div>
 
@@ -956,41 +957,41 @@
     <div class="ph"><span data-i18n="twofa.title">ДВОФАКТОРНИЙ ВХІД (2FA)</span></div>
     <div style="font-size:12.5px;color:var(--mu);margin-bottom:10px" id="twofaStatus">—</div>
     <div id="twofaSetup" style="display:none">
-      <div style="font-size:11.5px;color:var(--mu);margin-bottom:8px" data-i18n="twofa.hint">Додай секрет в Authenticator (Google Authenticator, Aegis, 1Password), потім введи 6-значний код.</div>
-      <div style="font-size:11px;color:var(--mu)">SECRET</div>
+      <div style="font-size:12px;color:var(--mu);margin-bottom:8px" data-i18n="twofa.hint">Додай секрет в Authenticator (Google Authenticator, Aegis, 1Password), потім введи 6-значний код.</div>
+      <div style="font-size:12px;color:var(--mu)">SECRET</div>
       <code id="twofaSecret" style="display:block;background:var(--bg2);border:1px solid var(--brd);border-radius:8px;padding:8px 10px;font-size:13px;word-break:break-all;margin-bottom:6px"></code>
       <div style="font-size:10px;color:var(--mu);word-break:break-all;margin-bottom:10px" id="twofaUri"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
+        <div><div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
           <input id="twofaCode" data-i18n-aria="twofa.code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="width:120px;letter-spacing:.2em"></div>
         <button class="btn gr" data-act="enable2FA">✓ <span data-i18n="twofa.enable">Увімкнути 2FA</span></button>
       </div>
     </div>
     <div id="twofaEnabled" style="display:none">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
+        <div><div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="twofa.code">КОД 6 ЦИФР</div>
           <input id="twofaDisableCode" data-i18n-aria="twofa.code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="width:120px;letter-spacing:.2em"></div>
         <button class="btn rd" data-act="disable2FA">✕ <span data-i18n="twofa.disable">Вимкнути 2FA</span></button>
         <button class="btn" data-act="regenRecovery">🔑 <span data-i18n="twofa.recovery">Recovery-коди</span></button>
         <button class="btn rd" data-act="logoutAll" data-i18n="twofa.logoutAll">Вийти на всіх пристроях</button>
       </div>
       <div id="twofaRecovery" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--yw);border-radius:8px;background:color-mix(in srgb,var(--yw) 8%,transparent)">
-        <div style="font-size:11px;color:var(--yw);margin-bottom:6px" data-i18n="twofa.keepCodes">Збережи ці коди. Кожен працює один раз.</div>
+        <div style="font-size:12px;color:var(--yw);margin-bottom:6px" data-i18n="twofa.keepCodes">Збережи ці коди. Кожен працює один раз.</div>
         <pre id="twofaRecoveryList" style="margin:0;white-space:pre-wrap;font-size:13px;line-height:1.6"></pre>
-        <button class="btn" style="margin-top:8px;font-size:11px;padding:5px 10px" data-act="copyRecovery">📋 <span data-i18n="twofa.copy">Копіювати</span></button>
+        <button class="btn" style="margin-top:8px;font-size:12px;padding:5px 10px" data-act="copyRecovery">📋 <span data-i18n="twofa.copy">Копіювати</span></button>
       </div>
     </div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn" data-act="setup2FA">🔐 <span data-i18n="twofa.setup">Згенерувати новий секрет</span></button>
       <button class="btn" data-act="load2FA">↻ <span data-i18n="twofa.refresh">Оновити</span></button>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-top:8px" data-i18n="twofa.note">2FA працює разом із паролем входу. Пристрій, який уже увійшов, залишається в системі до виходу.</div>
+    <div style="font-size:12px;color:var(--mu);margin-top:8px" data-i18n="twofa.note">2FA працює разом із паролем входу. Пристрій, який уже увійшов, залишається в системі до виходу.</div>
   </div>
 
   <div class="panel" id="updatePanel" data-set-cat="updates" style="margin-bottom:14px">
     <div class="ph" style="display:flex;justify-content:space-between;align-items:center">
       <span data-i18n="upd.title">ОНОВЛЕННЯ</span>
-      <button class="btn" style="font-size:11px;padding:4px 10px" data-act="checkUpdates">↻ <span data-i18n="upd.check">Перевірити</span></button>
+      <button class="btn" style="font-size:12px;padding:4px 10px" data-act="checkUpdates">↻ <span data-i18n="upd.check">Перевірити</span></button>
     </div>
     <div id="updateInfo" style="font-size:12px;color:var(--mu)" data-i18n="upd.hint">Натисни «Перевірити», щоб дізнатися останню версію.</div>
   </div>
@@ -1015,7 +1016,7 @@
         <input id="supNewBase" data-i18n-aria="sup.baseUrl" placeholder="https://shop.example.com" style="width:260px">
         <button class="btn gr" data-act="supAdd">Додати</button>
       </div>
-      <div style="font-size:11.5px;color:var(--mu);margin-top:6px">Працює для Shopify-магазинів (/products.json).</div>
+      <div style="font-size:12px;color:var(--mu);margin-top:6px">Працює для Shopify-магазинів (/products.json).</div>
     </div>
   </div>
 
@@ -1044,21 +1045,29 @@
         <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#f5f6fa,#7c8cff)"></div>
         <span>Світла</span>
       </div>
+      <div class="theme-btn" data-act="pickTheme" data-args='["aurora"]' data-theme="aurora" title="Aurora — фіолетово-бірюзова ніч">
+        <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#0A0B14,#8B7BFF 55%,#5CD6C0)"></div>
+        <span>Aurora</span>
+      </div>
+      <div class="theme-btn" data-act="pickTheme" data-args='["paper"]' data-theme="paper" title="Paper — теплий папір, оксблад і ліс">
+        <div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#F7F4EE,#8A3B2E 60%,#3F6B5A)"></div>
+        <span>Paper</span>
+      </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--brd);padding-top:12px">
       <span style="font-size:12px;color:var(--mu)" data-i18n="fs.title">Розмір шрифту</span>
       <button class="btn" data-act="setFs" data-args='[-0.05]' title="A−" style="padding:5px 12px">A−</button>
       <span id="fsVal" style="font-size:12px;color:var(--mu);min-width:42px;text-align:center">100%</span>
       <button class="btn" data-act="setFs" data-args='[0.05]' title="A+" style="padding:5px 12px">A+</button>
-      <button class="btn" data-act="resetFs" style="padding:5px 12px;font-size:11px" data-i18n="fs.reset">100%</button>
+      <button class="btn" data-act="resetFs" style="padding:5px 12px;font-size:12px" data-i18n="fs.reset">100%</button>
     </div>
   </div>
   <div class="panel" id="backupPanel" data-set-cat="data" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="bk.panelTitle">БЕКАП P&L</span>
       <button class="btn" style="font-size:10px;padding:3px 10px" data-act="runBackup">↺ <span data-i18n="bk.runNow">Зробити зараз</span></button>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="bk.hint">Авто-бекап раз на день у папку gt_backups/ поруч з трекером. Зберігаються останні 30 файлів (P&L, ELDORADO, ціль).</div>
-    <div id="backupList" style="font-size:11px;color:var(--mu)" data-i18n="bk.loading">⏳ Завантаження...</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="bk.hint">Авто-бекап раз на день у папку gt_backups/ поруч з трекером. Зберігаються останні 30 файлів (P&L, ELDORADO, ціль).</div>
+    <div id="backupList" style="font-size:12px;color:var(--mu)" data-i18n="bk.loading">⏳ Завантаження...</div>
     <div style="border-top:1px solid var(--brd);margin:12px 0"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <a class="btn gr" href="/api/backup/export" download data-act="backupExport" style="text-decoration:none">⬇ <span data-i18n="bk.exportZip">Експорт усіх даних (zip)</span></a>
@@ -1071,11 +1080,11 @@
   </div>
   <div class="panel" id="currencyPanel" data-set-cat="appearance" style="margin-bottom:14px">
     <div class="ph"><span id="rateTitle">CURRENCY · USD → UAH</span></div>
-    <div style="font-size:11px;color:var(--mu);margin:-4px 0 4px" data-i18n="cur.auto">Курс оновлюється автоматично раз на 6 годин. Кнопка ↻ — примусове оновлення.</div>
-    <div style="font-size:11px;color:var(--mu);margin:0 0 10px" data-i18n="cur.manualHint">Можна вибрати будь-яку валюту вручну. Після цього зміна мови не змінюватиме валюту.</div>
+    <div style="font-size:12px;color:var(--mu);margin:-4px 0 4px" data-i18n="cur.auto">Курс оновлюється автоматично раз на 6 годин. Кнопка ↻ — примусове оновлення.</div>
+    <div style="font-size:12px;color:var(--mu);margin:0 0 10px" data-i18n="cur.manualHint">Можна вибрати будь-яку валюту вручну. Після цього зміна мови не змінюватиме валюту.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="cur.title">CURRENCY</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="cur.title">CURRENCY</div>
         <select id="curSel" data-i18n-aria="cur.title" data-change="pickCurrency" style="font-size:13px">
           <option value="UAH">UAH ₴</option>
           <option value="EUR">EUR €</option>
@@ -1090,39 +1099,39 @@
         </select>
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" id="rateLbl" data-no-currency data-i18n="cur.rate">RATE (₴ per $1)</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" id="rateLbl" data-no-currency data-i18n="cur.rate">RATE (₴ per $1)</div>
         <input id="rateVal" data-i18n-aria="cur.rate" type="number" step="0.01" min="0" placeholder="41.50" style="width:120px;font-family:var(--font)">
       </div>
-      <div style="font-size:11px;color:var(--mu);padding-bottom:9px" id="rateInfo">—</div>
+      <div style="font-size:12px;color:var(--mu);padding-bottom:9px" id="rateInfo">—</div>
       <button class="btn" data-act="refreshRate">↻ <span data-i18n="cur.refresh">Refresh rate</span></button>
       <button class="btn gr" data-act="saveRate">✓ <span data-i18n="cur.save">Save</span></button>
     </div>
   </div>
   <div class="panel" id="feePanel" data-set-cat="connections" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="feeProf.title">КОМІСІЇ ЗА ЗАМОВЧУВАННЯМ</span></div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="feeProf.hint">Дефолти для нових угод. Старі угоди зберігають свою комісію. ZeusX керується рангом у формі угоди.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="feeProf.hint">Дефолти для нових угод. Старі угоди зберігають свою комісію. ZeusX керується рангом у формі угоди.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-      <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">FunPay %</div><input id="feeFunpay" aria-label="FunPay %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
-      <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">Eldorado %</div><input id="feeEldorado" aria-label="Eldorado %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
-      <div><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="f.other">Інше</div><input id="feeOther" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
+      <div><div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">FunPay %</div><input id="feeFunpay" aria-label="FunPay %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
+      <div><div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Eldorado %</div><input id="feeEldorado" aria-label="Eldorado %" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
+      <div><div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="f.other">Інше</div><input id="feeOther" type="number" step="0.1" min="0" max="100" style="width:90px"></div>
       <button class="btn gr" data-act="saveFeeProfiles">✓ <span data-i18n="save">Зберегти</span></button>
     </div>
     <div style="margin-top:10px">
-      <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="feeProf.games">ОКРЕМІ ІГРИ (назва | платформа | %)</div>
+      <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="feeProf.games">ОКРЕМІ ІГРИ (назва | платформа | %)</div>
       <textarea id="feeGames" data-i18n-aria="feeProf.games" placeholder="GTA 5 | eldorado | 30&#10;Fortnite | eldorado | 20" style="width:100%;height:58px;font-family:var(--font);font-size:12px"></textarea>
       <div style="font-size:10px;color:var(--mu);margin-top:4px" data-i18n="feeProf.gamesHint">Один рядок на гру. Платформа: funpay / eldorado / other. Порожньо — без overrides.</div>
     </div>
   </div>
   <div class="panel" id="telegramPanel" data-set-cat="connections" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="ph.tg">TELEGRAM-СПОВІЩЕННЯ</span></div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="tg.hint">Бот пише лише про те, що прийшло з пошти (нові замовлення й повідомлення FunPay / ZeusX / Eldorado) та про досягнення цілі. Ручне внесення продажу в таблицю не сповіщає. Створи бота у @BotFather, встав токен і свій chat_id (дізнатись у @userinfobot).</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="tg.hint">Бот пише лише про те, що прийшло з пошти (нові замовлення й повідомлення FunPay / ZeusX / Eldorado) та про досягнення цілі. Ручне внесення продажу в таблицю не сповіщає. Створи бота у @BotFather, встав токен і свій chat_id (дізнатись у @userinfobot).</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.botToken">ТОКЕН БОТА</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="set.botToken">ТОКЕН БОТА</div>
         <input id="tgToken" data-i18n-aria="set.botToken" type="password" placeholder="123456789:AA..." autocomplete="off" style="width:250px">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">CHAT ID</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">CHAT ID</div>
         <input id="tgChat" data-i18n-aria="set.chatId" placeholder="123456789" style="width:150px">
       </div>
       <button class="btn gr" data-act="saveTg">✓ <span data-i18n="save">Зберегти</span></button>
@@ -1154,64 +1163,64 @@
     <div class="ph">GMAIL → TELEGRAM
       <span id="gmailBadge" style="font-size:10px;color:var(--mu)"></span>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="gm.hint">Трекер читає пошту (IMAP) і надсилає в Telegram нові замовлення та повідомлення FunPay / ZeusX / Eldorado. Потрібен App Password (не звичайний пароль): Google Account → Security → 2-Step Verification → App passwords + увімкнений IMAP у Gmail.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="gm.hint">Трекер читає пошту (IMAP) і надсилає в Telegram нові замовлення та повідомлення FunPay / ZeusX / Eldorado. Потрібен App Password (не звичайний пароль): Google Account → Security → 2-Step Verification → App passwords + увімкнений IMAP у Gmail.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.gmailLabel">GMAIL</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="set.gmailLabel">GMAIL</div>
         <input id="gmailUser" data-i18n-aria="set.gmailUser" placeholder="you@gmail.com" autocomplete="off" style="width:230px">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.appPass">APP PASSWORD</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="set.appPass">APP PASSWORD</div>
         <input id="gmailPass" data-i18n-aria="set.appPass" type="password" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" style="width:200px">
       </div>
       <button class="btn gr" data-act="saveGmail">✓ <span data-i18n="save">Зберегти</span></button>
       <button class="btn" data-act="checkGmailNow">📥 <span data-i18n="set.checkNow">Перевірити зараз</span></button>
       <button class="btn rd" data-act="gmailDisconnect" data-i18n="set.gmailDisconnect">Disconnect Gmail</button>
     </div>
-    <div id="gmailInfo" style="font-size:11px;color:var(--mu);margin-top:8px">—</div>
+    <div id="gmailInfo" style="font-size:12px;color:var(--mu);margin-top:8px">—</div>
   </div>
   <div class="panel" id="cloudPanel" data-set-cat="data" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="ph.cloud">ХМАРНИЙ БЕКАП</span></div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px" data-i18n="set.cloudHint">Копія бекапів у OneDrive (або будь-яка папка). Порожнє поле = авто: OneDrive/GameTrackerBackups.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px" data-i18n="set.cloudHint">Копія бекапів у OneDrive (або будь-яка папка). Порожнє поле = авто: OneDrive/GameTrackerBackups.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div style="flex:1;min-width:240px">
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="set.folder">ПАПКА</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="set.folder">ПАПКА</div>
         <input id="cloudDir" data-i18n-aria="set.folder" placeholder="C:/Users/User/OneDrive/GameTrackerBackups" style="width:100%">
       </div>
       <button class="btn gr" data-act="saveCloud">✓ <span data-i18n="cloud.save">Зберегти</span></button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-      <label style="font-size:11px;color:var(--mu)"><span data-i18n="cloud.every">Кожні</span> <input id="backupHours" data-i18n-aria="cloud.every" type="number" min="1" max="168" style="width:64px"> <span data-i18n="cloud.hours">год</span></label>
-      <label style="font-size:11px;color:var(--mu)"><span data-i18n="cloud.keep">Тримати</span> <input id="backupKeep" data-i18n-aria="cloud.keep" type="number" min="1" max="365" style="width:64px"> <span data-i18n="cloud.copies">копій</span></label>
-      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="saveBackupSettings">✓ <span data-i18n="cloud.save">Зберегти</span></button>
-      <button class="btn gr" style="font-size:11px;padding:5px 10px" data-act="backupNow">💾 <span data-i18n="cloud.now">Бекап зараз</span></button>
-      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="backupVerify">🔍 <span data-i18n="cloud.verify">Перевірити</span></button>
-      <button class="btn" style="font-size:11px;padding:5px 10px" data-act="backupRestoreTest">🧪 <span data-i18n="cloud.restoreTest">Тест відновлення</span></button>
+      <label style="font-size:12px;color:var(--mu)"><span data-i18n="cloud.every">Кожні</span> <input id="backupHours" data-i18n-aria="cloud.every" type="number" min="1" max="168" style="width:64px"> <span data-i18n="cloud.hours">год</span></label>
+      <label style="font-size:12px;color:var(--mu)"><span data-i18n="cloud.keep">Тримати</span> <input id="backupKeep" data-i18n-aria="cloud.keep" type="number" min="1" max="365" style="width:64px"> <span data-i18n="cloud.copies">копій</span></label>
+      <button class="btn" style="font-size:12px;padding:5px 10px" data-act="saveBackupSettings">✓ <span data-i18n="cloud.save">Зберегти</span></button>
+      <button class="btn gr" style="font-size:12px;padding:5px 10px" data-act="backupNow">💾 <span data-i18n="cloud.now">Бекап зараз</span></button>
+      <button class="btn" style="font-size:12px;padding:5px 10px" data-act="backupVerify">🔍 <span data-i18n="cloud.verify">Перевірити</span></button>
+      <button class="btn" style="font-size:12px;padding:5px 10px" data-act="backupRestoreTest">🧪 <span data-i18n="cloud.restoreTest">Тест відновлення</span></button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
-      <label style="font-size:11px;display:flex;align-items:center;gap:5px"><input id="backupEncrypt" data-i18n-aria="cloud.encrypt" type="checkbox"> 🔒 <span data-i18n="cloud.encrypt">Шифрувати автоматичні бекапи</span></label>
-      <input id="backupPass" data-i18n-aria="cloud.password" type="password" placeholder="Пароль шифрування" data-i18n-ph="cloud.password" autocomplete="new-password" style="width:190px;font-size:11px">
-      <button class="btn" style="font-size:11px;padding:4px 9px" data-act="saveBackupEncryption" data-i18n="cloud.save">Зберегти</button>
+      <label style="font-size:12px;display:flex;align-items:center;gap:5px"><input id="backupEncrypt" data-i18n-aria="cloud.encrypt" type="checkbox"> 🔒 <span data-i18n="cloud.encrypt">Шифрувати автоматичні бекапи</span></label>
+      <input id="backupPass" data-i18n-aria="cloud.password" type="password" placeholder="Пароль шифрування" data-i18n-ph="cloud.password" autocomplete="new-password" style="width:190px;font-size:12px">
+      <button class="btn" style="font-size:12px;padding:4px 9px" data-act="saveBackupEncryption" data-i18n="cloud.save">Зберегти</button>
       <span style="font-size:10px;color:var(--mu)" data-i18n="cloud.passwordHint">Пароль зберігається в secrets; без нього бекап не відкрити.</span>
     </div>
-    <div id="backupInfo" style="font-size:11px;color:var(--mu);margin-top:7px">—</div>
-    <div id="cloudInfo" style="font-size:11px;color:var(--mu);margin-top:8px">—</div>
+    <div id="backupInfo" style="font-size:12px;color:var(--mu);margin-top:7px">—</div>
+    <div id="cloudInfo" style="font-size:12px;color:var(--mu);margin-top:8px">—</div>
   </div>
   <div class="panel" id="securityPanel" data-set-cat="security" style="margin-bottom:14px">
     <div class="ph"><span data-i18n="ph.sec">БЕЗПЕКА</span></div>
     <div id="authModeInfo" style="font-size:13px;margin-bottom:10px;display:none"></div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:10px">Зміна пароля діє одразу (браузер попросить його після перезавантаження). HTTPS — для прямого доступу; на хостингу зазвичай уже є проксі з HTTPS.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:10px">Зміна пароля діє одразу (браузер попросить його після перезавантаження). HTTPS — для прямого доступу; на хостингу зазвичай уже є проксі з HTTPS.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">ПОТОЧНИЙ ПАРОЛЬ</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">ПОТОЧНИЙ ПАРОЛЬ</div>
         <input id="pwOld" data-i18n-aria="pw.current" type="password" autocomplete="current-password" style="width:180px">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">НОВИЙ ПАРОЛЬ</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">НОВИЙ ПАРОЛЬ</div>
         <input id="pwNew" data-i18n-aria="pw.new" type="password" autocomplete="new-password" data-i18n-ph="ph.pw6" placeholder="мін. 6 символів" style="width:180px">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">ПОВТОРИ</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">ПОВТОРИ</div>
         <input id="pwNew2" data-i18n-aria="pw.repeat" type="password" autocomplete="new-password" style="width:160px">
       </div>
       <button class="btn gr" data-act="changePassword">✓ Змінити пароль</button>
@@ -1219,30 +1228,31 @@
     <div style="border-top:1px solid var(--brd);margin:14px 0"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">RECOVERY EMAIL</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">RECOVERY EMAIL</div>
         <input id="recoveryEmail" type="email" placeholder="you@gmail.com" autocomplete="email" style="width:250px">
       </div>
       <button class="btn gr" data-act="saveRecoveryEmail">✓ Зберегти</button>
-      <span id="recoveryEmailInfo" style="font-size:11px;color:var(--mu);padding-bottom:9px">Used for password reset codes.</span>
+      <span id="recoveryEmailInfo" style="font-size:12px;color:var(--mu);padding-bottom:9px">Used for password reset codes.</span>
     </div>
     <div style="border-top:1px solid var(--brd);margin:14px 0"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label style="display:flex;align-items:center;gap:7px;font-size:12px;padding-bottom:9px;cursor:pointer"><input type="checkbox" id="httpsEnabled" data-i18n-aria="set.https"> HTTPS</label>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">CERT (pem/crt)</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">CERT (pem/crt)</div>
         <input id="httpsCert" data-i18n-aria="set.cert" placeholder="C:/certs/server.crt" style="width:220px">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px">KEY (pem/key)</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">KEY (pem/key)</div>
         <input id="httpsKey" data-i18n-aria="set.key" placeholder="C:/certs/server.key" style="width:220px">
       </div>
       <button class="btn gr" data-act="saveHttps">✓ Зберегти</button>
       <button class="btn" data-act="genHttps">🔑 Згенерувати self-signed</button>
     </div>
-    <div id="httpsInfo" style="font-size:11px;color:var(--mu);margin-top:8px">—</div>
+    <div id="httpsInfo" style="font-size:12px;color:var(--mu);margin-top:8px">—</div>
     <div id="tunnelInfo" style="font-size:12px;color:var(--mu);margin-top:10px;padding-top:10px;border-top:1px solid var(--brd)">—</div>
   </div>
 </div>
+</main>
 </div>
 
 <!-- ➕ МОДАЛ СТВОРЕННЯ ЛОТУ -->
@@ -1252,7 +1262,7 @@
       <span id="bulkRenameTitle" style="font-weight:700;font-size:15px">✏ <span data-i18n="deal.bulkTitle">Масове заповнення назв</span></span>
       <button data-act="closeBulkRename" data-i18n-aria="common.close" style="background:none;border:none;color:var(--mu);font-size:18px;cursor:pointer">✕</button>
     </div>
-    <div style="font-size:11px;color:var(--mu);margin-bottom:14px" data-i18n="deal.bulkDesc">Записи згруповані по сумі продажу. Введи назву — вона застосується до всіх записів з цією сумою без назви.</div>
+    <div style="font-size:12px;color:var(--mu);margin-bottom:14px" data-i18n="deal.bulkDesc">Записи згруповані по сумі продажу. Введи назву — вона застосується до всіх записів з цією сумою без назви.</div>
     <div id="bulkRenameList"></div>
     <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
       <button class="btn" data-act="closeBulkRename" data-i18n="cancel">Скасувати</button>
@@ -1274,10 +1284,10 @@
     </div>
     <div style="display:flex;gap:10px;align-items:flex-end">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="f.feePct">КОМІСІЯ %</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="f.feePct">КОМІСІЯ %</div>
         <input id="bulkFeePct" type="number" min="0" max="100" step="0.1" placeholder="10" style="width:110px">
       </div>
-      <div style="font-size:11px;color:var(--mu);padding-bottom:8px" data-i18n="deal.bulkFeeHint">0–100. Інші витрати не змінюються.</div>
+      <div style="font-size:12px;color:var(--mu);padding-bottom:8px" data-i18n="deal.bulkFeeHint">0–100. Інші витрати не змінюються.</div>
     </div>
     <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
       <button class="btn" data-act="closeBulkFee" data-i18n="cancel">Скасувати</button>
@@ -1294,34 +1304,34 @@
       <button data-act="closeLotModal" data-i18n-aria="common.close" style="background:transparent;border:none;color:var(--mu);font-size:20px;cursor:pointer">✕</button>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:16px">
-      <button id="lmBtnZX" class="btn on" data-act="setLotPlatform" data-args='["zeusx"]' style="flex:1;font-size:11px">⚡ ZeusX</button>
-      <button id="lmBtnFP" class="btn" data-act="setLotPlatform" data-args='["funpay"]' style="flex:1;font-size:11px">🔵 FunPay</button>
+      <button id="lmBtnZX" class="btn on" data-act="setLotPlatform" data-args='["zeusx"]' style="flex:1;font-size:12px">⚡ ZeusX</button>
+      <button id="lmBtnFP" class="btn" data-act="setLotPlatform" data-args='["funpay"]' style="flex:1;font-size:12px">🔵 FunPay</button>
     </div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.name">НАЗВА ТОВАРУ</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.name">НАЗВА ТОВАРУ</div>
         <input id="lmTitle" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px" placeholder="Назва...">
       </div>
       <div style="display:flex;gap:10px">
         <div style="flex:1">
-          <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.buy">ЗАКУПІВЛЯ ($)</div>
+          <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.buy">ЗАКУПІВЛЯ ($)</div>
           <input id="lmBuyPrice" type="number" step="0.01" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" data-input="calcLotPrice">
         </div>
         <div style="flex:1">
-          <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.markup">НАЦІНКА %</div>
+          <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.markup">НАЦІНКА %</div>
           <input id="lmMarkup" type="number" value="30" min="0" max="500" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px;font-family:var(--font)" data-input="calcLotPrice">
         </div>
         <div style="flex:1">
-          <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.sell">ПРОДАЖ ($)</div>
+          <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.sell">ПРОДАЖ ($)</div>
           <input id="lmSellPrice" data-input="calcLotFromSell" type="number" step="0.01" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--gr);font-size:13px;font-family:var(--font);font-weight:700">
         </div>
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.gameSource">ГРА / ДЖЕРЕЛО</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.gameSource">ГРА / ДЖЕРЕЛО</div>
         <input id="lmGame" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:13px" placeholder="Genshin Impact...">
       </div>
       <div>
-        <div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:4px" data-i18n="lot.desc">ОПИС</div>
+        <div style="font-size:11px;color:var(--mu);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px" data-i18n="lot.desc">ОПИС</div>
         <textarea id="lmDesc" rows="3" style="width:100%;padding:8px 12px;background:var(--bg2);border:1px solid var(--brd);border-radius:6px;color:var(--tx);font-size:12px;resize:vertical" data-i18n-ph="ph.desc" placeholder="Опис..."></textarea>
       </div>
     </div>

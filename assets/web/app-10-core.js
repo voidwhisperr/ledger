@@ -116,10 +116,20 @@ const THEMES = {
   carbon:{bg:'#12100e',bg2:'#181512',card:'#1e1a16',card2:'#26211b',brd:'#3a322a',
         a1:'#e8a33d',a2:'#f2705a',a3:'#c4a2f0',a4:'#68c4b8',a5:'#9ecb6a',
         tx:'#f2ece4',mu:'#a89a89',gr:'#9ecb6a',rd:'#f2705a',yw:'#e8c547'},
+  aurora:{bg:'#0A0B14',bg2:'#0E1020',card:'#0F1223',card2:'#161B33',brd:'#252C4A',
+        a1:'#8B7BFF',a2:'#FF8A5C',a3:'#5CD6C0',a4:'#57A8FF',a5:'#4ADE80',
+        tx:'#E9EAF7',mu:'#9096B8',gr:'#4ADE80',rd:'#FF7B7B',yw:'#FFC861'},
+  paper:{bg:'#F7F4EE',bg2:'#FFFFFF',card:'#FFFFFF',card2:'#EFEBE3',brd:'#DCD5C8',
+        a1:'#8A3B2E',a2:'#B85C38',a3:'#3F6B5A',a4:'#2E6E8E',a5:'#4C7A3F',
+        tx:'#1C1A16',mu:'#6B6459',gr:'#2F7D5B',rd:'#B23A2E',yw:'#9A6B12'},
   light:{bg:'#f5f6fa',bg2:'#ffffff',card:'#ffffff',card2:'#f1f3f8',brd:'#dde2ec',
         a1:'#4f5bd5',a2:'#e05f3c',a3:'#7c5cd6',a4:'#0e8fa8',a5:'#12876f',
         tx:'#141a24',mu:'#5d6675',gr:'#0f7a5a',rd:'#c0392b',yw:'#a86a00'},
 };
+// Light themes need the inverted mark: the master logo is a light tile
+// with a dark slash and disappears on a pale canvas.
+const INK_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20242B"/><stop offset="1" stop-color="#0F1217"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#333A45"/><stop offset="1" stop-color="#1B2028"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#a)"/><path d="M64 0 L64 64 L0 64 Z" fill="url(#b)"/><line x1="-4.5" y1="68.5" x2="68.5" y2="-4.5" stroke="#F4F6FA" stroke-width="5.4"/></svg>');
+const INK_LOGO_PLUS = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20242B"/><stop offset="1" stop-color="#0F1217"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#333A45"/><stop offset="1" stop-color="#1B2028"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#a)"/><path d="M64 0 L64 64 L0 64 Z" fill="url(#b)"/><line x1="-4.5" y1="68.5" x2="68.5" y2="-4.5" stroke="#F4F6FA" stroke-width="5.4"/><path d="M41.6 47.4h11.2M47.2 41.8v11.2" stroke="#F4F6FA" stroke-width="3.6" stroke-linecap="round"/></svg>');
 const THEME_VARS = ['bg','bg2','card','card2','brd','a1','a2','a3','a4','a5','tx','mu','gr','rd','yw'];
 
 function setTheme(name){
@@ -129,6 +139,18 @@ function setTheme(name){
   THEME_VARS.forEach(k => { if(t[k]) r.setProperty('--'+k, t[k]); });
   localStorage.setItem('gt_theme2', name);
   document.documentElement.dataset.theme = name;
+  // The master logo is a light tile with a dark slash: it disappears on a light
+  // canvas. Light themes get the inverted ink tile instead.
+  try {
+    const bm = document.getElementById('brandMark');
+    const ink = (name === 'light' || name === 'paper');
+    if (bm) {
+      if (!bm.dataset.darkSrc) bm.dataset.darkSrc = bm.getAttribute('src');
+      const darkSrc = bm.dataset.darkSrc || '/app-icon-192.png';
+      bm.src = ink ? (/plus/i.test(darkSrc) ? INK_LOGO_PLUS : INK_LOGO) : darkSrc;
+      bm.style.boxShadow = ink ? '0 4px 14px rgba(20,18,16,.18)' : '0 6px 18px rgba(0,0,0,.45)';
+    }
+  } catch (e) {}
   document.querySelectorAll('.theme-btn').forEach(b=>{
     b.classList.toggle('active', b.dataset.theme===name);
   });
