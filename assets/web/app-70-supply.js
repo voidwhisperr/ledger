@@ -600,7 +600,7 @@ function renderSupPage(){
     g('supList').innerHTML = page.map((p,i)=>{
       const _disc = Number(p.discount);
       const disc=p.isOnSale?`<span style="background:rgba(239,68,68,.1);color:var(--rd);border:1px solid rgba(239,68,68,.2);padding:1px 6px;border-radius:3px;font-size:11px;font-weight:700">${Number.isFinite(_disc)&&_disc>0?('-'+_disc+'%'):t('sup.sale')}</span>`:'';
-      return `<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid ${p.gone?'var(--rd)':'transparent'};border-radius:12px;padding:14px;margin-bottom:10px">
+      return `<div style="background:var(--card2);border:1px solid var(--brd);border:1px solid ${p.gone?'var(--rd)':'var(--brd)'};border-radius:12px;padding:14px;margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
           <a href="${esc(safeLinkUrl(p.url))}" target="_blank" rel="noopener noreferrer" style="color:var(--tx);text-decoration:none;font-weight:700;font-size:15px;flex:1">${esc((p.title||'').substring(0,70))}</a>
           <span style="font-size:15px;font-weight:800;color:${p.gone?'var(--mu)':'var(--gr)'};white-space:nowrap">$${(p.price||0).toFixed(2)}</span>
@@ -670,7 +670,7 @@ function renderSupCards(list){
     return;
   }
   box.innerHTML = list.map(s=>
-    '<div style="background:var(--card2);border:1px solid var(--brd);border-left:3px solid '+_supColor(s.color)+';border-radius:10px;padding:10px 14px;min-width:130px">'
+    '<div style="background:var(--card2);border:1px solid color-mix(in srgb,'+_supColor(s.color)+' 35%,var(--brd));border-radius:10px;padding:10px 14px;min-width:130px">'
     + '<div style="font-size:11px;color:var(--mu)">'+esc(String(s.emoji||''))+' '+esc(s.name)+'</div>'
     + '<div style="font-size:18px;font-weight:700;color:'+_supColor(s.color)+'">'+Number(s.count||0)+'</div></div>'
   ).join('');
@@ -722,7 +722,7 @@ function onbRender(){
     + '<button class="' + (LANG==='ru'?'on':'') + '" '+actAttr("onbSetLang",["ru"])+'>Русский</button>'
     + '</div>'
     + '<div style="margin-top:14px"><div style="font-size:10px;color:var(--mu);letter-spacing:1px;margin-bottom:5px">'+(LANG==='en'?'CURRENCY':LANG==='ru'?'ВАЛЮТА':'ВАЛЮТА')+'</div>'
-    + '<select id="onbCur" '+actAttr("onbSetCurrency",[{tok:"@value"}],"change")+' style="width:100%;font-size:15px">'+currencyOptions(_cur)+'</select></div>'
+    + '<select id="onbCur" aria-label="Currency" '+actAttr("onbSetCurrency",[{tok:"@value"}],"change")+' style="width:100%;font-size:15px">'+currencyOptions(_cur)+'</select></div>'
     + '<button class="btn gr" style="width:100%;margin-top:14px;padding:12px" '+actAttr("onbDone")+'>'+(LANG==='en'?'Start':LANG==='ru'?'Начать':'Почати')+'</button>'
     + '<div style="color:var(--mu);font-size:11.5px;margin-top:12px;text-align:center">'
     + t('onb.hint')+'</div>';
