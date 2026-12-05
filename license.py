@@ -9,6 +9,7 @@ PUBLIC_KEY_B64 = 'RqZ7PZMd+IJWMuNhrBysA9fGs/83WDYitTwfNKB9GII='
 EPOCH = datetime.date(2020, 1, 1)
 PLANS = {1: 'plus', 2: 'team', 3: 'trial'}
 PLAN_IDS = {v: k for k, v in PLANS.items()}
+PLAN_IDS['solo'] = 1  # legacy alias for plus
 FEATURES = {
     'auto_orders': 1,
     'taobao': 2,

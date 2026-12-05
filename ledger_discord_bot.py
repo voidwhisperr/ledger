@@ -9,6 +9,7 @@ Run:
   python ledger_discord_bot.py --run
   python ledger_discord_bot.py --post-json post.json
 """
+import asyncio
 import json
 import os
 import pathlib
