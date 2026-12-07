@@ -21,6 +21,11 @@ def test_explicit_fraction_and_percent():
     assert abs(g._fee_pct_of({"src": "other", "feePct": 12.3}) - 0.123) < 1e-9
 
 
+def test_funpay_default_is_zero():
+    # FunPay: покупець платить комісію зверху, продавцю зараховується повна сума
+    assert g._fee_pct_of({"src": "funpay", "sell": 100, "buy": 20}) == 0
+
+
 def test_clean_pl_persists_fee_pct():
     out = g._clean_pl([{
         "date": "2026-01-01", "src": "other", "sell": 100, "buy": 20,

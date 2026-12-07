@@ -473,9 +473,9 @@ def _read_json_strict(path, default):
 #   payout — додаткові витрати на вивід грошей, які враховує калькулятор ціни
 #   ed     — комісія ELDORADO
 # ─────────────────────────────────────────────────
-PLATFORM_FEES = {"zeusx": 0.10, "funpay": 0.10, "eldorado": 0.10, "other": 0.0,
+PLATFORM_FEES = {"zeusx": 0.10, "funpay": 0.0, "eldorado": 0.10, "other": 0.0,
                  "g2g": 0.08, "gameflip": 0.10, "pa": 0.13}
-PAYOUT_FEES   = {"zeusx": 0.015, "funpay": 0.055, "g2g": 0.02, "gameflip": 0.0, "pa": 0.02}
+PAYOUT_FEES   = {"zeusx": 0.015, "funpay": 0.06, "g2g": 0.02, "gameflip": 0.0, "pa": 0.02}
 PAYOUT_DAYS_DEFAULT = {"g2g": 7, "gameflip": 3, "pa": 7, "zeusx": 3,
                        "funpay": 3, "eldorado": 3, "other": 3}
 ED_FEE        = 0.10
@@ -509,7 +509,7 @@ ZEUSX_TIERS = [
 
 # Майданчики для калькулятора «де вигідніше продавати» (комісії орієнтовні!)
 MARKETPLACES = [
-    {"id": "funpay",   "name": "FunPay",           "emoji": "🔵", "fee": 0.10,  "payout": 0.055, "note": "залежить від розділу; для акаунтів зазвичай 10%"},
+    {"id": "funpay",   "name": "FunPay",           "emoji": "🔵", "fee": 0.0,   "payout": 0.06,  "note": "продавець отримує повну суму; комісія 3–6% + мін. — лише на виводі"},
     {"id": "ggsel",    "name": "GGsel",            "emoji": "🔴", "fee": 0.05,  "payout": 0.0,   "note": ""},
     {"id": "own",      "name": "Своя вітрина",     "emoji": "🏠", "fee": 0.05,  "payout": 0.03,  "note": ""},
     {"id": "z2u",      "name": "Z2U",              "emoji": "🟣", "fee": 0.07,  "payout": 0.02,  "note": ""},

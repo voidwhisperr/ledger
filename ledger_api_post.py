@@ -1101,7 +1101,7 @@ class PostRoutes:
                     sell = round(random.uniform(6, 40), 2)
                     buy = round(sell * random.uniform(0.35, 0.7), 2)
                     src = random.choice(["funpay", "funpay", "zeusx", "eldorado"])
-                    fee = {"funpay": 0.015, "zeusx": 0.095, "eldorado": 0.10}[src]
+                    fee = {"funpay": 0.0, "zeusx": 0.095, "eldorado": 0.10}[src]
                     pl.append({"id": int(time.time() * 1000) + i, "date": d,
                                "title": random.choice(games), "src": src,
                                "srcName": {"funpay": "FunPay", "zeusx": "ZeusX",
