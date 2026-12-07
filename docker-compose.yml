@@ -1,0 +1,24 @@
+# Ledger — Docker Compose
+# Start:  docker compose up -d
+# Open:   http://localhost:8766
+
+services:
+  ledger:
+    build: .
+    container_name: ledger
+    restart: unless-stopped
+    # Host side is localhost-only: this demo container has no password.
+    # For LAN/internet access set auth_pass in /app/data/.gt_secrets.json first.
+    ports:
+      - "127.0.0.1:8766:8766"
+    environment:
+      GT_BIND: "0.0.0.0"
+      GT_ALLOW_OPEN: "1"
+      GT_PORT: "8766"
+      GT_DATA_DIR: "/app/data"
+      TZ: "Europe/Kyiv"
+    volumes:
+      - ledger_data:/app/data
+
+volumes:
+  ledger_data:

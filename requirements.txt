@@ -1,0 +1,6 @@
+# Застосунок використовує лише стандартну бібліотеку Python 3.11+
+# Для агента збору Taobao (опційно): playwright
+# playwright>=1.40
+cryptography>=42.0
+qrcode>=7.4
+Pillow>=10.0

@@ -1,0 +1,33 @@
+# дані застосунку
+.gt_*.json
+.gt_*.corrupt
+gt_backups/
+*.corrupt
+
+# секрети й конфіги
+.gt_secrets.json
+.env
+config.json
+*.secret
+
+# сміття
+__pycache__/
+*.pyc
+_chk.js
+_audit/
+_audit_*.json
+certs/
+
+# персональний ярлик (створюється make-shortcut.bat)
+AccTrack.lnk
+*.token
+ledger-os-bot.token
+discord-bot.token
+deepl.key
+# CSP test artefacts (generated locally, never committed)
+scripts/csp/smoke-*.json
+scripts/csp/shots/
+scripts/csp/inventory.json
+scripts/csp/__pycache__/
+# PyInstaller output
+dist/
