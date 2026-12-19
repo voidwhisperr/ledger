@@ -64,6 +64,8 @@ jobs:
         run: python tests/test_fx_module.py
       - name: Mail parsing module
         run: python tests/test_mailparse.py
+      - name: Mail queue dedupe
+        run: python tests/test_mail_dedupe.py
       - name: Reports helpers module
         run: python tests/test_reports_module.py
       - name: Admin security
