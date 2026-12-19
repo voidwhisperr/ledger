@@ -91,7 +91,13 @@ def classify_mail(sender, subject, body):
                    "оплачено", "purchased", "paid")
     msg_words = ("new message", "message from", "you received a message",
                  "sent you a message", "new chat", "повідомлення", "написав",
-                 "написала", "новое сообщение", "chat")
+                 "написала", "новое сообщение", "chat",
+                 # Eldorado: «Your order needs a reply» — це нагадування про
+                 # повідомлення покупця, а не нове замовлення (у тілі є Order ID,
+                 # тому без цих маркерів лист класифікувався як order і дублював
+                 # те саме замовлення в черзі).
+                 "needs a reply", "needing a reply", "waiting to hear from you",
+                 "waiting for your reply", "reply on your order", "awaiting your reply")
 
     # Покупки самого продавця (Eldorado "Your new order" / "You bought from…")
     # — не додаємо в трекер замовлень: це видатки, а не продаж.

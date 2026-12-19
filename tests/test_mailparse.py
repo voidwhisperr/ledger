@@ -67,6 +67,21 @@ check("classify: ZeusX повідомлення",
 check("classify: статус Eldorado",
       M.classify_mail("x@eldorado.gg", "Order marked as Received", "") == ("status", "Eldorado"),
       M.classify_mail("x@eldorado.gg", "Order marked as Received", ""))
+# Реальний кейс 19.12.2026: другий лист про те саме замовлення Eldorado
+# («Your order needs a reply») має бути message, а не order — інакше угода
+# дублюється в черзі «Замовлення з пошти».
+_ord_body = ("You have a new Order\nOrder ID: bf2ac640-9b47-4d07-70c3-08df5cee5dbc\n"
+             "Category: Accounts\nGame: Project SEKAI\nOrder price: 4.99 USD")
+check("classify: Eldorado New Order -> order",
+      M.classify_mail("no-reply@eldorado.gg", "New Order", _ord_body) == ("order", "Eldorado"),
+      M.classify_mail("no-reply@eldorado.gg", "New Order", _ord_body))
+_reply_body = ("Your order needs a reply\nFancyDream-hgUu is waiting to hear from you. "
+               "Reply on your order page to keep things moving.\n"
+               "Order ID: bf2ac640-9b47-4d07-70c3-08df5cee5dbc\n"
+               "Category: Accounts\nGame: Project SEKAI\nOrder price: 4.99 USD")
+check("classify: Eldorado 'needs a reply' -> message",
+      M.classify_mail("no-reply@eldorado.gg", "Your order needs a reply", _reply_body) == ("message", "Eldorado"),
+      M.classify_mail("no-reply@eldorado.gg", "Your order needs a reply", _reply_body))
 check("classify: невідоме -> other",
       M.classify_mail("a@b.c", "hello", "hi") == ("other", "?"),
       M.classify_mail("a@b.c", "hello", "hi"))

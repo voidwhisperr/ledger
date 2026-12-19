@@ -1811,19 +1811,30 @@ def _pl_order_exists(item):
 
 
 def _mailq_drop_known():
-    """Прибрати з черги те, що вже імпортовано або вже є в P&L."""
+    """Прибрати з черги те, що вже імпортовано, вже є в P&L або дублює
+    інший запис тієї самої угоди (той самий orderId)."""
     dropped = []
     with _mail_q_lock:
         keep = []
+        seen_oids = set()
         for x in _mail_queue:
             iid = str(x.get("id") or "")
             if iid and iid in _imported_ids:
                 dropped.append(iid)
                 continue
+            oid = str(x.get("orderId") or "").strip()
+            if oid and oid in seen_oids:
+                # те саме замовлення вже є в черзі (напр. «New Order» +
+                # «Your order needs a reply») — лишаємо перший запис
+                if iid:
+                    dropped.append(iid)
+                continue
             if _pl_order_exists(x):
                 if iid:
                     dropped.append(iid)
                 continue
+            if oid:
+                seen_oids.add(oid)
             keep.append(x)
         if len(keep) != len(_mail_queue):
             _mail_queue[:] = keep
@@ -1846,6 +1857,7 @@ def _imported_seed():
 
 def _mailq_add(item):
     iid = str(item.get("id") or "")
+    oid = str(item.get("orderId") or "").strip()
     if iid and iid in _imported_ids:
         return False
     if _pl_order_exists(item):
@@ -1856,6 +1868,10 @@ def _mailq_add(item):
         if not _mail_queue:
             _mailq_load()
         if any(x.get("id") == item.get("id") for x in _mail_queue):
+            return False
+        # одне замовлення = один запис у черзі, навіть якщо про нього
+        # прийшло кілька листів різного типу
+        if oid and any(str(x.get("orderId") or "").strip() == oid for x in _mail_queue):
             return False
         _mail_queue.append(item)
         del _mail_queue[:-200]
