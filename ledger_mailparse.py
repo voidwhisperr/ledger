@@ -102,7 +102,11 @@ def classify_mail(sender, subject, body):
     # Покупки самого продавця (Eldorado "Your new order" / "You bought from…")
     # — не додаємо в трекер замовлень: це видатки, а не продаж.
     buyer_words = ("you bought from", "you bought ", "we collected your payment",
-                   "your order is ready", "a seller on eldorado")
+                   "your order is ready", "a seller on eldorado",
+                   # ZeusX: «Thank you for your purchase!» / «Thank you for shopping
+                   # with us» — підтвердження покупки самого користувача, а не продаж.
+                   "thank you for your purchase", "thank you for shopping",
+                   "attached below is your order details")
     if any(w in text[:1600] for w in buyer_words):
         return "status", platform
 

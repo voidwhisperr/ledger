@@ -82,6 +82,21 @@ _reply_body = ("Your order needs a reply\nFancyDream-hgUu is waiting to hear fro
 check("classify: Eldorado 'needs a reply' -> message",
       M.classify_mail("no-reply@eldorado.gg", "Your order needs a reply", _reply_body) == ("message", "Eldorado"),
       M.classify_mail("no-reply@eldorado.gg", "Your order needs a reply", _reply_body))
+# Реальний кейс 23.12.2026: ZeusX надсилає підтвердження покупки самому покупцю
+# («Thank you for your purchase!») — це видаток, а не продаж, тому в чергу
+# замовлень і в сповіщення таке не додаємо.
+_zeus_subj = "⚡ ZEUSX.COM - Thank you for your purchase! OrderID: SCzgEEUmHPJk"
+_zeus_body = ("Dear CVRSED,\nThank you for shopping with us. Attached below is your order details:\n"
+              "Order ID:\nSCzgEEUmHPJk\nSCzgEEUmHPJk, 🎮 = Silver Palace; Price= 1.34;"
+              "Random genderSilver Palace - Fres")
+check("classify: ZeusX purchase confirmation -> status",
+      M.classify_mail("no-reply@zeusx.com", _zeus_subj, _zeus_body) == ("status", "ZeusX"),
+      M.classify_mail("no-reply@zeusx.com", _zeus_subj, _zeus_body))
+check("classify: ZeusX seller new sale -> order",
+      M.classify_mail("no-reply@zeusx.com", "You have a new sale! OrderID: ABC12345",
+                      "You have a new order. Order ID: ABC12345") == ("order", "ZeusX"),
+      M.classify_mail("no-reply@zeusx.com", "You have a new sale! OrderID: ABC12345",
+                      "You have a new order. Order ID: ABC12345"))
 check("classify: невідоме -> other",
       M.classify_mail("a@b.c", "hello", "hi") == ("other", "?"),
       M.classify_mail("a@b.c", "hello", "hi"))
